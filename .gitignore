@@ -1,0 +1,72 @@
+# ── Справжні дані родини: ніколи не в git ──
+/data/
+/backups/
+*.gramps
+*.gpkg
+
+# GEDCOM. Виняток – вигадана демородина: на ній тести й демо сайту.
+*.ged
+*.GED
+*.gedcom
+!site/public/family-demo.ged
+
+# Фото та зображення (svg – не фото, лишається)
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.webp
+*.avif
+*.heic
+*.heif
+*.tif
+*.tiff
+*.bmp
+*.dng
+*.cr2
+*.cr3
+*.nef
+*.arw
+*.raw
+*.JPG
+*.JPEG
+*.PNG
+*.HEIC
+*.TIF
+*.TIFF
+# Значки сайту – не фото людей: без них у збірці не буде іконки
+!site/public/icon-192.png
+!site/public/apple-touch-icon.png
+!site/icons/*.webp
+
+# Книга родоводу (npm run book) та інші PDF – це теж справжні дані
+*.pdf
+
+# Секрети й локальні налаштування
+.env
+.env.*
+!.env.example
+*.local
+
+# ── Claude та робочі нотатки ──
+.claude/
+.mcp.json
+CLAUDE.md
+CLAUDE.local.md
+# Нотатки Claude між сесіями: там справжні дані. Цілою папкою, щоб !README.md нижче не повернув knowledge/README.md
+/knowledge/
+
+# Усі *.md за замовчуванням приватні; публічні – лише явно перелічені
+*.md
+!README.md
+!README.en.md
+
+# ── Збірка й службове ──
+node_modules/
+dist/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

@@ -1,0 +1,307 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { gedcomToModel } from 'topola/gedcom';
+import { AppMenu } from './AppMenu';
+import { downloadFile } from './download';
+import { checkAuth, signOut, type Account, type AuthState } from './auth';
+import { mediaFiles, NoGedcomError, packGedcom, unpackGedcom, zipName } from './gedPackage';
+import { FamilyTree } from './FamilyTree';
+import { readExtras, type PersonExtras } from './gedcomExtras';
+import { LangContext, TEXT, useLangState } from './i18n';
+import { KinshipPanel } from './KinshipPanel';
+import { LoginPage } from './LoginPage';
+import { latinFamily } from './localize';
+import { closestChainTree } from './layout/chainLayout';
+import { bestFocus, layoutFamily, type FamilyData } from './layout/familyLayout';
+import { PersonPanel } from './PersonPanel';
+import { SearchDialog } from './SearchDialog';
+import { photoChanged, photoUrl, setPackagedMedia } from './photo';
+import { uploadDates, uploadPhoto } from './photoUpload';
+import { useTheme } from './theme';
+
+type Model = ReturnType<typeof gedcomToModel>;
+
+/**
+ * Хто в центрі одразу після відкриття: VITE_FAMILY_FOCUS із site/.env.local (ID людини, напр. I4;
+ * файл лише на своєму комп'ютері, у git не йде). Те саме і для свого .ged чи .zip: експорт цієї ж родини відкривається
+ * так само. Якщо такої людини у файлі немає – перша людина файлу.
+ */
+const DEFAULT_FOCUS: string | undefined = import.meta.env.VITE_FAMILY_FOCUS;
+
+export default function App() {
+  const [model, setModel] = useState<Model | null>(null);
+  const [extras, setExtras] = useState(new Map<string, PersonExtras>());
+  /**
+   * Відкритий файл як є – його й експортуємо (англійською теж оригінал, без транслітерації).
+   * media – фото з архіву .zip; без нього фото беремо з /media/.
+   */
+  const [source, setSource] = useState<{ text: string; name: string; media?: Map<string, Uint8Array> } | null>(null);
+  const [focusId, setFocusId] = useState('I7');
+  /** Людина, чия картка відкрита; null – панель закрита. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** Відкрите вікно «Знайти людину». */
+  const [searching, setSearching] = useState(false);
+  /** «Ким доводиться»: від кого й до кого (to = null – ще обираємо). */
+  const [kin, setKin] = useState<{ from: string; to: string | null } | null>(null);
+  /** Ланцюжок, підсвічений на схемі. */
+  const [path, setPath] = useState<string[] | null>(null);
+  /**
+   * Як показати ланцюжок: у дереві як є (спершу), у дереві з братами й сестрами, переставленими
+   * так, щоб ланцюжок ішов найкоротше («Ближче»), чи лише сам ланцюжок, стисло.
+   */
+  const [pathView, setPathView] = useState<'tree' | 'near' | 'chain'>('tree');
+  const [lang, toggleLang] = useLangState();
+  const t = TEXT[lang];
+  /** Те, що бачить людина: англійською імена й місця латиницею. Зв'язки ті самі, змінюється лише текст. */
+  const view = useMemo(
+    () => (model && lang === 'en' ? latinFamily(model, extras) : { model, extras }),
+    [model, extras, lang],
+  );
+  const near = useMemo(
+    () => (view.model && path && pathView === 'near' ? closestChainTree(view.model, path) : undefined),
+    [view, path, pathView],
+  );
+  const setKinTo = (to: string | null) => { if (kin) { setKin({ ...kin, to }); setPath(null); } };
+  const closeKin = () => { setKin(null); setPath(null); };
+  // Хто зараз на схемі: картка людини позначає родичів, яких там немає.
+  const shown = useMemo(
+    () => new Set(model ? layoutFamily(model as unknown as FamilyData, focusId).people.map(p => p.id) : []),
+    [model, focusId],
+  );
+  const [error, setError] = useState<'' | 'noPeople' | 'demoFailed' | 'noGedInZip' | 'badFile'>('');
+  /** Повідомлення після експорту (скільки фото не знайшлося). */
+  const [notice, setNotice] = useState('');
+  const [theme, toggleTheme] = useTheme();
+  /** Родина з data/ через dev-сервер: лише її можна змінювати (фото, дати), і лише адміну. Файл з диска й демо – тільки для перегляду. */
+  const [editable, setEditable] = useState(false);
+  /**
+   * Вхід. checking – ще питаємо сервер; none – сервера входу немає (зібраний сайт), тоді демо й свій файл, як раніше.
+   * Користувач (user) лише дивиться й експортує: ні змін, ні свого файлу.
+   */
+  const [auth, setAuth] = useState<AuthState | { kind: 'checking' }>({ kind: 'checking' });
+  const canImport = auth.kind === 'none' || (auth.kind === 'signedIn' && auth.account.role === 'admin');
+  const canImportRef = useRef(canImport);
+  useEffect(() => { canImportRef.current = canImport; }, [canImport]);
+
+  /** Після зміни перечитуємо файл, а людина в центрі й відкрита картка лишаються. */
+  const reload = async () => {
+    const r = await fetch('/family.ged');
+    if (r.status === 401) { signedOut(); throw new Error('Вхід закінчився. Увійдіть знову.'); }
+    if (!r.ok) throw new Error('Зміни збережено, але родовід не перечитався. Оновіть сторінку.');
+    const text = await r.text();
+    setSource({ text, name: 'family.ged' });
+    setModel(gedcomToModel(text));
+    setExtras(readExtras(text));
+  };
+  const savePhoto = async (id: string, photo: Blob) => {
+    photoChanged(await uploadPhoto(id, photo));
+    await reload();
+  };
+  const saveDates = async (id: string, dates: Parameters<typeof uploadDates>[1]) => {
+    await uploadDates(id, dates);
+    await reload();
+  };
+
+  const open = (text: string, name: string, focus?: string, media?: Map<string, Uint8Array>) => {
+    const m = gedcomToModel(text);
+    if (!m.indis.length) return setError('noPeople');
+    setError('');
+    setNotice('');
+    setPackagedMedia(media ?? null);
+    setSource({ text, name, media });
+    setModel(m);
+    setExtras(readExtras(text));
+    setSelectedId(null);
+    closeKin();
+    setFocusId(focus && m.indis.some(i => i.id === focus) ? focus : m.indis[0].id);
+  };
+  /** Свій файл: .ged або .zip з родоводом і фото. Лише для перегляду; читається в браузері й нікуди не надсилається. */
+  const openFile = async (f: File) => {
+    try {
+      if (/\.zip$/i.test(f.name)) {
+        const p = unpackGedcom(new Uint8Array(await f.arrayBuffer()));
+        open(p.ged, p.name, DEFAULT_FOCUS, p.media);
+      } else {
+        open(await f.text(), f.name, DEFAULT_FOCUS);
+      }
+      setEditable(false);
+    } catch (e) {
+      setError(e instanceof NoGedcomError ? 'noGedInZip' : 'badFile');
+    }
+  };
+  /** Архів .zip: GEDCOM і всі фото, на які він посилається (з архіву або з /media/). */
+  const exportWithPhotos = async () => {
+    if (!source) return;
+    const media = new Map<string, Uint8Array>();
+    let missing = 0;
+    for (const path of mediaFiles(source.text)) {
+      let bytes = source.media?.get(path);
+      if (!bytes) {
+        const url = photoUrl(path);
+        const r = url ? await fetch(url).catch(() => null) : null;
+        if (r?.ok && r.headers.get('content-type')?.startsWith('image/')) bytes = new Uint8Array(await r.arrayBuffer());
+      }
+      if (bytes) media.set(path, bytes); else missing++;
+    }
+    downloadFile(packGedcom(source.text, source.name, media) as BlobPart, zipName(source.name), 'application/zip');
+    setNotice(missing ? t.photosMissing(missing) : '');
+  };
+  const demo = () => fetch('/family-demo.ged').then(r => r.text()).then(t => open(t, 'family-demo.ged', 'I7'))
+    .catch(() => setError('demoFailed'));
+  /** Справжня родина з data/family.ged (див. vite.config.ts) – після входу. Змінювати її може лише адмін. */
+  const loadFamily = (account: Account) => {
+    setAuth({ kind: 'signedIn', account });
+    fetch('/family.ged').then(r => (r.ok ? r.text() : Promise.reject(r.status)))
+      .then(t => { open(t, 'family.ged', DEFAULT_FOCUS); setEditable(account.role === 'admin'); })
+      .catch(status => (status === 401 ? signedOut() : demo()));
+  };
+  /** Вихід (або вхід закінчився): ховаємо все, що бачили, і показуємо сторінку входу. */
+  const signedOut = () => {
+    setModel(null);
+    setSource(null);
+    setExtras(new Map());
+    setPackagedMedia(null);
+    setSelectedId(null);
+    closeKin();
+    setSearching(false);
+    setEditable(false);
+    setError('');
+    setNotice('');
+    setAuth({ kind: 'signedOut' });
+  };
+  useEffect(() => {
+    checkAuth().then(state => {
+      if (state.kind === 'signedIn') loadFamily(state.account);
+      else { setAuth(state); if (state.kind === 'none') demo(); }
+    });
+  }, []);
+
+  // Свій .ged можна й перетягнути у вікно. Файл читається в браузері й нікуди не надсилається.
+  useEffect(() => {
+    const isFile = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    const over = (e: DragEvent) => { if (isFile(e)) e.preventDefault(); };
+    const drop = async (e: DragEvent) => {
+      if (!isFile(e)) return;
+      e.preventDefault();
+      const f = e.dataTransfer?.files[0];
+      if (f && canImportRef.current && /\.(ged|zip)$/i.test(f.name)) await openFile(f);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => { window.removeEventListener('dragover', over); window.removeEventListener('drop', drop); };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedId && !kin) return;
+    // Escape закриває спершу «Ким доводиться», потім картку людини.
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (kin) closeKin(); else setSelectedId(null);
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [selectedId, kin]);
+
+  return (
+    <LangContext.Provider value={lang}>
+    <main>
+      <header>
+        {/* Назва сайту – лише для читалок екрана; на екрані її видно у вкладці браузера. */}
+        <h1 className="visually-hidden">{t.appTitle}</h1>
+        {/* Меню ліворуч, окремо від інших кнопок, щоб не натиснути випадково. */}
+        {auth.kind !== 'signedOut' && auth.kind !== 'checking' && <AppMenu
+          account={auth.kind === 'signedIn' ? auth.account : undefined}
+          onOpenFile={canImport ? openFile : undefined}
+          onExport={source ? () => downloadFile(source.text, source.name, 'text/plain;charset=utf-8') : undefined}
+          onExportWithPhotos={source ? exportWithPhotos : undefined}
+          onLogout={auth.kind === 'signedIn' ? () => { signOut().then(signedOut); } : undefined} />}
+        <div className="header-actions">
+          {model && (
+            <button type="button" className="round-button search-open" onClick={() => setSearching(true)}>
+              <SearchIcon />{t.search}
+            </button>
+          )}
+          {/* Назва іншої мови – тією мовою: її впізнає той, кому вона потрібна. */}
+          <button type="button" className="round-button lang-toggle" onClick={toggleLang}
+            lang={t.switchLang.lang} aria-label={t.switchLang.full}>
+            <span className="lang-full">{t.switchLang.full}</span>
+            <span className="lang-short" aria-hidden="true">{t.switchLang.short}</span>
+          </button>
+          <button type="button" className="round-button theme-toggle" onClick={toggleTheme}
+            aria-label={theme === 'dark' ? t.dayTheme : t.nightTheme}>
+            {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+            <span className="theme-label">{theme === 'dark' ? t.dayTheme : t.nightTheme}</span>
+          </button>
+        </div>
+      </header>
+      {auth.kind === 'signedOut' && <LoginPage onSignedIn={loadFamily} />}
+      {view.model && searching && (
+        // Знайдена людина стає в центр, її картка відкрита; ланцюжок «Ким доводиться» закриваємо.
+        <SearchDialog model={view.model} extras={view.extras} onClose={() => setSearching(false)}
+          onPick={id => { setSearching(false); closeKin(); setFocusId(id); setSelectedId(id); }} />
+      )}
+      {error && <p role="alert">{t[error]}</p>}
+      {notice && <p role="status" className="notice">{notice}</p>}
+      {view.model && (
+        <div className={`workspace${path && pathView === 'chain' ? ' workspace-chain' : ''}`}>
+          <div className="tree">
+            {/* Поки відкрито «Ким доводиться», клік на схемі обирає другу людину. */}
+            <FamilyTree model={near?.model ?? view.model} focusId={near?.focus ?? focusId} centerId={focusId}
+              selectedId={(kin ? kin.to ?? kin.from : selectedId) ?? undefined}
+              marked={kin ? [kin.from, kin.to].filter((id): id is string => !!id) : undefined}
+              path={path ?? undefined} chainOnly={pathView === 'chain'}
+              onSelect={id => (kin ? id !== kin.from && setKinTo(id) : setSelectedId(id))}
+              onFocus={setFocusId} />
+            {path && (
+              <div className="path-bar" role="group" aria-label={t.pathBar}>
+                {(['tree', 'near', 'chain'] as const).map(v => (
+                  <button key={v} type="button" className="round-button path-view" aria-pressed={pathView === v}
+                    onClick={() => setPathView(v)}>{t.pathViews[v]}</button>
+                ))}
+                <button type="button" className="round-button" onClick={() => setPath(null)}>{t.hide}</button>
+              </div>
+            )}
+          </div>
+          {kin ? (
+            <KinshipPanel model={view.model} extras={view.extras} fromId={kin.from} toId={kin.to}
+              onPick={setKinTo} onClose={closeKin}
+              onSwap={() => { if (kin.to) { setKin({ from: kin.to, to: kin.from }); setPath(null); } }}
+              onShow={chain => { setPath(chain); setPathView('tree'); setFocusId(bestFocus(view.model as unknown as FamilyData, chain)); }} />
+          ) : selectedId && (
+            <PersonPanel model={view.model} extras={view.extras.get(selectedId)} id={selectedId} centerId={focusId} shown={shown}
+              onSelect={setSelectedId} onFocus={setFocusId} onClose={() => setSelectedId(null)}
+              onCompare={id => setKin({ from: id, to: null })}
+              onSavePhoto={editable ? savePhoto : undefined}
+              onSaveDates={editable ? saveDates : undefined} />
+          )}
+        </div>
+      )}
+    </main>
+    </LangContext.Provider>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="M15.5 15.5 21 21" />
+    </svg>
+  );
+}
+
+function SunIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="4.5" />
+      <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+    </svg>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" />
+    </svg>
+  );
+}

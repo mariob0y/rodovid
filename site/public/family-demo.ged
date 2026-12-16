@@ -1,0 +1,410 @@
+0 HEAD
+1 SOUR family-demo
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+1 SUBM @U1@
+0 @U1@ SUBM
+1 NAME Вигадані дані
+0 @I1@ INDI
+1 NAME Іван /Калинчук/
+1 SEX M
+1 BIRT
+2 DATE ABT 1835
+2 PLAC Вигадане
+2 SOUR @S1@
+1 DEAT
+2 DATE 1901
+1 OCCU коваль
+1 FAMS @F1@
+0 @I2@ INDI
+1 NAME Текля /Бережна/
+2 TYPE birth
+1 NAME Текля /Калинчук/
+2 TYPE married
+1 SEX F
+1 BIRT
+2 DATE ABT 1840
+2 PLAC Вигадане
+2 SOUR @S1@
+1 DEAT
+2 DATE BEF 1910
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Матвій /Ярошук/
+1 SEX M
+1 BIRT
+2 DATE BET 1838 AND 1842
+2 PLAC Нетутешнє
+2 SOUR @S1@
+1 DEAT
+2 DATE 1899
+1 OCCU мельник
+1 FAMS @F2@
+0 @I4@ INDI
+1 NAME Параска /Лозова/
+2 TYPE birth
+1 NAME Параска /Ярошук/
+2 TYPE married
+1 SEX F
+1 BIRT
+2 DATE 1845
+2 PLAC Нетутешнє
+2 SOUR @S1@
+1 DEAT
+2 DATE AFT 1905
+1 FAMS @F2@
+0 @I5@ INDI
+1 NAME Степан /Калинчук/
+1 SEX M
+1 BIRT
+2 DATE 1862
+2 PLAC Вигадане
+2 SOUR @S1@
+1 DEAT
+2 DATE 1930
+1 OCCU учитель
+1 FAMC @F1@
+1 FAMS @F3@
+0 @I6@ INDI
+1 NAME Марія /Ярошук/
+2 TYPE birth
+1 NAME Марія /Калинчук/
+2 TYPE married
+1 SEX F
+1 BIRT
+2 DATE 1868
+2 PLAC Нетутешнє
+2 SOUR @S1@
+1 DEAT
+2 DATE 1941
+1 FAMC @F2@
+1 FAMS @F3@
+0 @I7@ INDI
+1 NAME Андрій /Калинчук/
+1 SEX M
+1 BIRT
+2 DATE 12 DEC 1892
+2 PLAC Вигадане
+2 SOUR @S1@
+1 DEAT
+2 DATE 1 NOV 1964
+1 OCCU інженер
+1 FAMC @F3@
+1 FAMS @F4@
+0 @I8@ INDI
+1 NAME Софія /Дубова/
+2 TYPE birth
+1 NAME Софія /Калинчук/
+2 TYPE married
+1 SEX F
+1 BIRT
+2 DATE 1901
+2 PLAC Прикладів
+2 SOUR @S1@
+1 DEAT
+2 DATE 1975
+1 OCCU піаністка
+1 FAMS @F4@
+0 @I9@ INDI
+1 NAME Ганна /Калинчук/
+2 TYPE birth
+1 NAME Ганна /Гайова/
+2 TYPE married
+1 SEX F
+1 BIRT
+2 DATE 1895
+2 PLAC Вигадане
+2 SOUR @S1@
+1 DEAT
+2 DATE 1972
+1 OCCU кравчиня
+1 FAMC @F3@
+1 FAMS @F5@
+0 @I10@ INDI
+1 NAME Петро /Гайовий/
+1 SEX M
+1 BIRT
+2 DATE 1890
+2 PLAC Прикладів
+2 SOUR @S1@
+1 DEAT
+2 DATE 1944
+1 OCCU лісник
+1 FAMS @F5@
+0 @I11@ INDI
+1 NAME Олекса /Калинчук/
+1 SEX M
+1 BIRT
+2 DATE 1866
+2 PLAC Вигадане
+2 SOUR @S1@
+1 DEAT
+2 DATE 1921
+1 OCCU столяр
+1 FAMC @F1@
+1 FAMS @F6@
+1 FAMS @F7@
+0 @I12@ INDI
+1 NAME Єва /Сокіл/
+2 TYPE birth
+1 NAME Єва /Калинчук/
+2 TYPE married
+1 SEX F
+1 BIRT
+2 DATE 1870
+2 PLAC Прикладів
+2 SOUR @S1@
+1 DEAT
+2 DATE 1899
+1 FAMS @F6@
+0 @I13@ INDI
+1 NAME Настя /Рудник/
+2 TYPE birth
+1 NAME Настя /Калинчук/
+2 TYPE married
+1 SEX F
+1 BIRT
+2 DATE 1878
+2 PLAC Вигадане
+2 SOUR @S1@
+1 DEAT
+2 DATE 1950
+1 FAMS @F7@
+0 @I14@ INDI
+1 NAME Юрій /Калинчук/
+1 SEX M
+1 BIRT
+2 DATE 1896
+2 PLAC Вигадане
+2 SOUR @S1@
+1 DEAT
+2 DATE 1968
+1 OCCU лікар
+1 FAMC @F6@
+1 FAMS @F11@
+0 @I15@ INDI
+1 NAME Дарія /Калинчук/
+1 SEX F
+1 BIRT
+2 DATE 1903
+2 PLAC Вигадане
+2 SOUR @S1@
+1 DEAT
+2 DATE 1990
+1 OCCU агроном
+1 FAMC @F7@
+0 @I16@ INDI
+1 NAME Лука /Ярошук/
+1 SEX M
+1 BIRT
+2 DATE 1871
+2 PLAC Нетутешнє
+2 SOUR @S1@
+1 DEAT
+2 DATE 1938
+1 OCCU мельник
+1 FAMC @F2@
+1 FAMS @F8@
+0 @I17@ INDI
+1 NAME Олена /Мороз/
+2 TYPE birth
+1 NAME Олена /Ярошук/
+2 TYPE married
+1 SEX F
+1 BIRT
+2 DATE 1875
+2 PLAC Нетутешнє
+2 SOUR @S1@
+1 DEAT
+2 DATE 1947
+1 FAMS @F8@
+0 @I18@ INDI
+1 NAME Катерина /Ярошук/
+1 SEX F
+1 BIRT
+2 DATE 1899
+2 PLAC Нетутешнє
+2 SOUR @S1@
+1 DEAT
+2 DATE 1980
+1 OCCU вчителька
+1 FAMC @F8@
+1 FAMS @F14@
+0 @I19@ INDI
+1 NAME Михайло /Гайовий/
+1 SEX M
+1 BIRT
+2 DATE 1921
+2 PLAC Прикладів
+2 SOUR @S1@
+1 DEAT
+2 DATE 1998
+1 OCCU геолог
+1 FAMC @F5@
+1 FAMS @F9@
+0 @I20@ INDI
+1 NAME Стефанія /Верес/
+2 TYPE birth
+1 NAME Стефанія /Гайова/
+2 TYPE married
+1 SEX F
+1 BIRT
+2 DATE 1925
+2 PLAC Прикладів
+2 SOUR @S1@
+1 DEAT
+2 DATE 2010
+1 OCCU бібліотекарка
+1 FAMS @F9@
+0 @I21@ INDI
+1 NAME Леся /Гайова/
+2 TYPE birth
+1 NAME Леся /Криниця/
+2 TYPE married
+1 SEX F
+1 BIRT
+2 DATE 1950
+2 PLAC Прикладів
+2 SOUR @S1@
+1 OCCU архітекторка
+1 FAMC @F9@
+1 FAMS @F10@
+0 @I22@ INDI
+1 NAME Богдан /Криниця/
+1 SEX M
+1 BIRT
+2 DATE 1948
+2 PLAC Прикладів
+2 SOUR @S1@
+1 OCCU інженер
+1 FAMS @F10@
+0 @I23@ INDI
+1 NAME Тарас /Криниця/
+1 SEX M
+1 BIRT
+2 DATE 1980
+2 PLAC Прикладів
+2 SOUR @S1@
+1 OCCU програміст
+1 FAMC @F10@
+0 @I24@ INDI
+1 NAME Роман /Калинчук/
+1 SEX M
+1 BIRT
+2 DATE 1928
+2 PLAC Вигадане
+2 SOUR @S1@
+1 DEAT
+2 DATE 2001
+1 OCCU лікар
+1 FAMC @F11@
+1 FAMS @F12@
+0 @I25@ INDI
+1 NAME Ніна /Калинчук/
+1 SEX F
+1 BIRT
+2 DATE 1955
+2 PLAC Вигадане
+2 SOUR @S1@
+1 OCCU художниця
+1 FAMC @F12@
+1 FAMS @F13@
+0 @I26@ INDI
+1 NAME Максим /Калинчук/
+1 SEX M
+1 BIRT
+2 DATE 1984
+2 PLAC Вигадане
+2 SOUR @S1@
+1 OCCU кухар
+1 FAMC @F13@
+0 @I27@ INDI
+1 NAME Віра /Гайова/
+1 SEX F
+1 BIRT
+2 DATE 1953
+2 PLAC Прикладів
+2 SOUR @S1@
+1 OCCU медсестра
+1 FAMC @F9@
+2 PEDI adopted
+0 @I28@ INDI
+1 NAME Оксана /Ярошук/
+1 SEX F
+1 BIRT
+2 DATE 1930
+2 PLAC Нетутешнє
+2 SOUR @S1@
+1 DEAT
+2 DATE 2015
+1 FAMC @F14@
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 CHIL @I5@
+1 CHIL @I11@
+1 MARR Y
+0 @F2@ FAM
+1 HUSB @I3@
+1 WIFE @I4@
+1 CHIL @I6@
+1 CHIL @I16@
+1 MARR Y
+0 @F3@ FAM
+1 HUSB @I5@
+1 WIFE @I6@
+1 CHIL @I7@
+1 CHIL @I9@
+1 MARR Y
+0 @F4@ FAM
+1 HUSB @I7@
+1 WIFE @I8@
+1 MARR Y
+0 @F5@ FAM
+1 HUSB @I10@
+1 WIFE @I9@
+1 CHIL @I19@
+1 MARR Y
+0 @F6@ FAM
+1 HUSB @I11@
+1 WIFE @I12@
+1 CHIL @I14@
+1 MARR Y
+0 @F7@ FAM
+1 HUSB @I11@
+1 WIFE @I13@
+1 CHIL @I15@
+1 MARR Y
+0 @F8@ FAM
+1 HUSB @I16@
+1 WIFE @I17@
+1 CHIL @I18@
+1 MARR Y
+0 @F9@ FAM
+1 HUSB @I19@
+1 WIFE @I20@
+1 CHIL @I21@
+1 CHIL @I27@
+1 MARR Y
+0 @F10@ FAM
+1 HUSB @I22@
+1 WIFE @I21@
+1 CHIL @I23@
+1 MARR Y
+0 @F11@ FAM
+1 HUSB @I14@
+1 CHIL @I24@
+0 @F12@ FAM
+1 HUSB @I24@
+1 CHIL @I25@
+0 @F13@ FAM
+1 WIFE @I25@
+1 CHIL @I26@
+0 @F14@ FAM
+1 WIFE @I18@
+1 CHIL @I28@
+0 @S1@ SOUR
+1 TITL Вигадана родинна роздруківка
+0 TRLR

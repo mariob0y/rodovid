@@ -1,0 +1,51 @@
+# Gramps Web для локальної роботи. Основа – офіційний приклад із gramps-project/gramps-web-docs.
+# Зміни: зафіксована версія, доступ лише з цього комп'ютера, вимкнена телеметрія.
+name: rodovid
+
+services:
+  grampsweb: &grampsweb
+    image: ghcr.io/gramps-project/grampsweb:${GRAMPSWEB_VERSION:?задайте в .env}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GRAMPSWEB_PORT:-5055}:5000"
+    environment:
+      GRAMPSWEB_TREE: "Rodovid"
+      GRAMPSWEB_BASE_URL: "${GRAMPSWEB_BASE_URL:-http://localhost:5055}"
+      GRAMPSWEB_DISABLE_TELEMETRY: "true"
+      GRAMPSWEB_CELERY_CONFIG__broker_url: "redis://redis:6379/0"
+      GRAMPSWEB_CELERY_CONFIG__result_backend: "redis://redis:6379/0"
+      GRAMPSWEB_RATELIMIT_STORAGE_URI: "redis://redis:6379/1"
+      GUNICORN_NUM_WORKERS: "2"
+    depends_on:
+      - redis
+    volumes:
+      - users:/app/users
+      - index:/app/indexdir
+      - thumbs:/app/thumbnail_cache
+      - cache:/app/cache
+      - secret:/app/secret
+      - db:/root/.gramps/grampsdb
+      - media:/app/media
+      - tmp:/tmp
+
+  celery:
+    <<: *grampsweb
+    ports: []
+    depends_on:
+      - grampsweb
+      - redis
+    command: celery -A gramps_webapi.celery worker --loglevel=INFO --concurrency=2
+
+  redis:
+    image: docker.io/valkey/valkey:8-alpine
+    restart: unless-stopped
+
+volumes:
+  users:
+  index:
+  thumbs:
+  cache:
+  secret:
+  db:
+  media:
+  tmp:

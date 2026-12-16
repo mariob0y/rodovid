@@ -1,0 +1,403 @@
+/* Кольори теми. Денна – за замовчуванням, нічна вмикається через data-theme="dark" на <html> (див. theme.ts). */
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  --bg: #f6f4ef;
+  --header-bg: #fffdf9;
+  --text: #22262e;
+  --text-soft: #4a505a;
+  --text-muted: #6b717c;
+  --alert: #a3332a;
+  --card: #fff;
+  --card-stroke: #dcd8cf;
+  --card-stroke-hover: #b9b2a3;
+  --card-shadow: rgba(58, 51, 38, .07);
+  --active-bg: #fff7e6;
+  --active-stroke: #c08a2d;
+  --center: #23804a;
+  --relation: #8a5a12;
+  --center-text: #fff;
+  --more-bg: #8a5a12;
+  --more-text: #fff;
+  --focus: #1f5fbf;
+  --line: #a5acb6;
+  --dot-stroke: #8a93a0;
+  --btn-bg: #fffdf8;
+  --btn-border: #d6d1c6;
+  --btn-hover: #fff3dc;
+  --btn-shadow: rgba(40, 32, 20, .12);
+  --m-accent: #5c7fb3; --m-tint: #e8eef7; --m-figure: #a9bbd6;
+  --f-accent: #b8697f; --f-tint: #f6e9ed; --f-figure: #d9afbb;
+  --u-accent: #9aa0a8; --u-tint: #eceef1; --u-figure: #c3c8cf;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #15171b;
+  --header-bg: #1f2227;
+  --text: #ebe7df;
+  --text-soft: #bfc3ca;
+  --text-muted: #9aa0aa;
+  --alert: #ff9b8f;
+  --card: #22252b;
+  --card-stroke: #383c44;
+  --card-stroke-hover: #5a606b;
+  --card-shadow: rgba(0, 0, 0, .35);
+  --active-bg: #3a3020;
+  --active-stroke: #e0ac4f;
+  --center: #5cc98a;
+  --relation: #e0ac4f;
+  --center-text: #1b1d22;
+  --more-bg: #e0ac4f;
+  --more-text: #22252b;
+  --focus: #79a8ff;
+  --line: #646b76;
+  --dot-stroke: #8a93a0;
+  --btn-bg: #22252b;
+  --btn-border: #3c4048;
+  --btn-hover: #3a3020;
+  --btn-shadow: rgba(0, 0, 0, .4);
+  --m-accent: #7ea2d6; --m-tint: #29323f; --m-figure: #5b7193;
+  --f-accent: #d68ca2; --f-tint: #3b2a31; --f-figure: #926678;
+  --u-accent: #9aa0a8; --u-tint: #2e3136; --u-figure: #676c75;
+}
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); transition: background-color .25s, color .25s; }
+main { display: flex; flex-direction: column; height: 100dvh; }
+/* Шапка – окрема смуга: світліша за схему, з лінією й тінню внизу. */
+header {
+  position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center;
+  padding: 12px 16px; font-size: 16px; background: var(--header-bg);
+  border-bottom: 1px solid var(--card-stroke); box-shadow: 0 2px 12px var(--card-shadow);
+  transition: background-color .25s;
+}
+h1 { font-size: 22px; margin: 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[role='alert'] { margin: 0 16px; color: var(--alert); }
+.notice { margin: 8px 16px 0; color: var(--text-soft); }
+
+/* Кнопки */
+.round-button {
+  min-width: 48px; min-height: 48px; padding: 0 16px; font: inherit; font-size: 16px;
+  border: 1px solid var(--btn-border); border-radius: 24px; background: var(--btn-bg); color: var(--text);
+  box-shadow: 0 2px 6px var(--btn-shadow); cursor: pointer;
+}
+.round-button:hover { background: var(--btn-hover); }
+.round-button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.header-actions { order: 2; margin-left: auto; display: flex; gap: 8px; }
+.search-open, .theme-toggle, .menu-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+
+/* Меню ліворуч: завантажити й експортувати GEDCOM */
+.app-menu { position: relative; }
+.menu-toggle { padding: 0; }
+.menu-toggle[aria-expanded='true'] { background: var(--btn-hover); }
+.app-menu-list {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 10; display: grid; gap: 4px;
+  width: max-content; min-width: 240px; max-width: calc(100vw - 32px); padding: 8px; box-sizing: border-box;
+  background: var(--card); border: 1px solid var(--card-stroke); border-radius: 16px;
+  box-shadow: 0 12px 32px var(--card-shadow); animation: tree-fade .15s;
+}
+.menu-item {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 14px;
+  box-sizing: border-box; border: 0; border-radius: 12px; background: none; color: var(--text);
+  font: inherit; font-size: 16px; text-align: left; cursor: pointer;
+}
+.menu-item:hover { background: var(--btn-hover); }
+.menu-item:disabled { opacity: .5; cursor: default; background: none; }
+/* Пункт «Завантажити» – підпис до прихованого поля вибору файлу; фокус на полі видно на пункті. */
+.file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); }
+.menu-item:focus-visible, .menu-item:has(.file-input:focus-visible) { outline: 3px solid var(--focus); outline-offset: -3px; }
+.lang-toggle { padding: 0 14px; }
+.lang-short { display: none; }
+/* На телефоні: меню ліворуч, пошук, мова й тема праворуч, в одному рядку (тема – лише значком). */
+@media (max-width: 600px) {
+  .theme-toggle { padding: 0; }
+  .theme-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Мова – скорочено: EN / УКР. */
+  header { column-gap: 12px; }
+  .lang-toggle { padding: 0 10px; }
+  .lang-full { display: none; }
+  .lang-short { display: inline; }
+}
+.theme-toggle svg, .search-open svg, .menu-toggle svg, .menu-item svg { flex: none; }
+.theme-toggle svg, .search-open svg, .menu-toggle svg, .menu-item svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+/* Вікно «Знайти людину» */
+.search-dialog {
+  width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); box-sizing: border-box; padding: 0; margin-top: 12px;
+  border: 1px solid var(--card-stroke); border-radius: 18px; background: var(--card); color: var(--text);
+  box-shadow: 0 12px 40px var(--card-shadow);
+}
+.search-dialog::backdrop { background: rgba(10, 12, 16, .55); }
+.search-body { display: flex; flex-direction: column; max-height: calc(100dvh - 26px); padding: 16px; box-sizing: border-box; font-size: 16px; }
+.search-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.search-head h2 { margin: 0; font-size: 20px; }
+.search-close { padding: 0; font-size: 26px; line-height: 1; }
+.search-input {
+  box-sizing: border-box; width: 100%; min-height: 48px; padding: 0 14px; font: inherit; font-size: 16px; color: var(--text);
+  background: var(--bg); border: 1px solid var(--btn-border); border-radius: 12px;
+}
+.search-input:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.search-results { overflow-y: auto; margin-top: 8px; min-height: 0; }
+.search-hint { color: var(--text-muted); margin: 8px 4px; }
+
+/* Робоча область: дерево й картка людини. Картка збоку на комп'ютері, знизу на телефоні. */
+.workspace { flex: 1; min-height: 0; display: flex; }
+@media (max-width: 799px) { .workspace { flex-direction: column; } }
+
+/* Дерево */
+.tree { position: relative; flex: 1; min-height: 0; min-width: 0; }
+.tree-view { position: relative; height: 100%; }
+.tree-svg { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
+.tree-svg:active { cursor: grabbing; }
+
+.tree-links { fill: none; stroke: var(--line); stroke-width: 1.6; animation: tree-fade .35s .3s backwards; }
+.tree-links .union-dot { fill: var(--card); stroke: var(--dot-stroke); stroke-width: 1.6; }
+.tree-links .union-no {
+  fill: var(--text-soft); stroke: none; font-size: 11px; font-weight: 700;
+  text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums;
+}
+
+.card { cursor: pointer; outline: none; transition: transform .5s cubic-bezier(.2, .7, .2, 1), opacity .3s; animation: tree-fade .35s backwards; }
+.card-bg { fill: var(--card); stroke: var(--card-stroke); stroke-width: 1; transition: fill .2s, stroke .2s; }
+.card-shadow { fill: var(--card-shadow); }
+.card:hover .card-bg { stroke: var(--card-stroke-hover); }
+.card-active .card-bg { fill: var(--active-bg); stroke: var(--active-stroke); stroke-width: 2.5; }
+.card-duplicate .card-bg { stroke-dasharray: 5 4; }
+/* Людина в центрі дерева: зелена рамка й напис «У центрі» – завжди, навіть коли обрано іншу. */
+.card-center:not(.card-active) .card-bg { stroke: var(--center); stroke-width: 3; }
+.card-center-bg { fill: var(--center); stroke: var(--card); stroke-width: 2; }
+.card .card-center-text { fill: var(--center-text); font-size: 13px; font-weight: 750; dominant-baseline: central; pointer-events: none; }
+.card:focus-visible .card-bg { stroke: var(--focus); stroke-width: 3; }
+.card text { text-anchor: middle; fill: var(--text); }
+.card-given { font-size: 16px; font-weight: 650; }
+.card .card-patronymic { font-size: 13px; fill: var(--text-soft); }
+.card-surname { font-size: 14px; font-weight: 600; letter-spacing: .02em; }
+.card .card-years { font-size: 13px; fill: var(--text-muted); font-variant-numeric: tabular-nums; }
+/* «+N»: родичі цієї людини, яких немає на схемі. */
+.card-more-hit { fill: transparent; }
+.card-more-bg { fill: var(--more-bg); stroke: var(--card); stroke-width: 2; transition: transform .15s; transform-box: fill-box; transform-origin: center; }
+.card-more:hover .card-more-bg { transform: scale(1.12); }
+.card .card-more-text { fill: var(--more-text); font-size: 13px; font-weight: 750; dominant-baseline: central; font-variant-numeric: tabular-nums; pointer-events: none; }
+
+.sex-m { --accent: var(--m-accent); --tint: var(--m-tint); --figure: var(--m-figure); }
+.sex-f { --accent: var(--f-accent); --tint: var(--f-tint); --figure: var(--f-figure); }
+.sex-u { --accent: var(--u-accent); --tint: var(--u-tint); --figure: var(--u-figure); }
+.card-accent { fill: var(--accent); }
+.avatar-bg { fill: var(--tint); }
+.avatar-figure { fill: var(--figure); }
+.avatar-ring { fill: none; stroke: var(--accent); stroke-opacity: .35; }
+
+.tree-controls { position: absolute; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.tree-controls button[aria-label] { padding: 0; font-size: 22px; line-height: 1; }
+/* Кнопки над схемою, поки показано ланцюжок «Ким доводиться» */
+.path-bar { position: absolute; left: 12px; top: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+.path-bar button { pointer-events: auto; box-shadow: 0 2px 8px var(--btn-shadow); }
+.path-bar .path-view[aria-pressed='true'] { background: var(--more-bg); color: var(--more-text); border-color: var(--more-bg); }
+
+/* Картка людини */
+.person-panel {
+  width: 400px; flex: none; overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px 20px 24px; box-sizing: border-box; font-size: 16px; line-height: 1.4;
+  background: var(--card); border-left: 1px solid var(--card-stroke);
+  box-shadow: -4px 0 16px var(--card-shadow); animation: panel-in .25s both;
+}
+@media (max-width: 799px) {
+  .person-panel {
+    width: auto; max-height: 58%; border-left: 0; border-top: 1px solid var(--card-stroke);
+    border-radius: 18px 18px 0 0; box-shadow: 0 -4px 16px var(--card-shadow); animation-name: sheet-in;
+  }
+  /* Поки на схемі ланцюжок, панель нижча: схемі потрібне місце, а відповідь можна прогорнути. */
+  .workspace-chain .person-panel { max-height: 36%; }
+}
+.panel-top { position: sticky; top: 0; display: flex; justify-content: flex-end; margin-bottom: -40px; z-index: 1; pointer-events: none; }
+.panel-close { pointer-events: auto; padding: 0; font-size: 26px; line-height: 1; }
+.panel-head { display: flex; gap: 16px; align-items: center; padding-right: 52px; margin: 8px 0 16px; }
+/* Аватарка не стискається, коли текст поруч довгий і переноситься. */
+.panel-head .avatar, .relative .avatar { flex: none; }
+.person-panel h2 { margin: 0; font-size: 22px; line-height: 1.25; outline: none; }
+.panel-given, .panel-surname { display: block; }
+.panel-surname { font-size: 20px; font-weight: 600; letter-spacing: .02em; }
+.panel-years { margin: 6px 0 0; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+/* Ким людина доводиться тій, що в центрі дерева. */
+.panel-relation { margin: 6px 0 0; font-weight: 600; color: var(--relation); }
+.panel-relation-center { color: var(--center); }
+.panel-action { width: 100%; margin: 12px 0 0; }
+.kin-answer .panel-action { margin: 4px 0 8px; }
+.panel-facts { margin: 0 0 8px; display: grid; gap: 10px; }
+.panel-facts div { display: grid; gap: 2px; }
+.panel-facts dt { color: var(--text-muted); }
+.panel-facts dd { margin: 0; font-weight: 500; }
+.panel-section { margin-top: 20px; }
+.panel-section h3 { margin: 0 0 8px; font-size: 16px; font-weight: 650; color: var(--text-soft); text-transform: uppercase; letter-spacing: .05em; }
+.panel-note { margin: 0 0 8px; white-space: pre-line; }
+.panel-sources { margin: 0; padding-left: 20px; }
+.panel-sources li + li { margin-top: 8px; }
+.source-link {
+  display: flex; align-items: center; gap: 6px; min-height: 44px; width: fit-content; max-width: 100%;
+  color: var(--focus); font-weight: 600; text-underline-offset: 3px;
+}
+.source-link + .source-link { margin-top: -6px; }
+.source-host { color: var(--text-muted); font-weight: 400; overflow-wrap: anywhere; }
+.panel-empty { margin: 4px 0; color: var(--text-muted); }
+
+.relative {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 8px;
+  border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.relative:hover { background: var(--btn-hover); }
+.relative:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.relative-text { display: grid; }
+.relative-name { font-weight: 600; }
+.relative-note { color: var(--text-muted); }
+.avatar { border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* «Ким доводиться» */
+.panel-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 16px; }
+.panel-actions .round-button { flex: 1 1 auto; }
+.panel-hint { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--active-bg); border: 1px solid var(--active-stroke); }
+.relative-off { color: var(--more-bg); font-weight: 600; }
+.kin-title { margin: 8px 52px 12px 0; }
+.kin-picker label { display: grid; gap: 6px; margin-top: 8px; color: var(--text-muted); }
+.kin-picker input {
+  min-height: 48px; padding: 0 14px; font: inherit; font-size: 16px; color: var(--text);
+  background: var(--bg); border: 1px solid var(--btn-border); border-radius: 12px;
+}
+.kin-picker input:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.kin-hint { margin: 6px 0 8px; color: var(--text-muted); }
+.kin-sentence { margin: 0; font-size: 18px; line-height: 1.45; }
+.kin-sentence strong { display: block; margin: 2px 0; font-size: 24px; line-height: 1.25; color: var(--active-stroke); }
+.kin-reverse { margin: 10px 0 0; color: var(--text-soft); }
+.kin-note { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--bg); color: var(--text-soft); }
+.kin-answer h3 { margin-top: 16px; }
+.kin-chain { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--focus); }
+.kin-chain .relative { cursor: default; }
+.kin-chain .relative:hover { background: none; }
+
+/* Форма фото */
+.photo-editor {
+  width: min(440px, calc(100vw - 24px)); overflow-y: auto; max-height: calc(100dvh - 24px); box-sizing: border-box;
+  padding: 20px; border: 1px solid var(--card-stroke); border-radius: 18px;
+  background: var(--card); color: var(--text); font-size: 16px; line-height: 1.4;
+  box-shadow: 0 12px 40px var(--card-shadow);
+}
+.photo-editor::backdrop { background: rgba(10, 12, 16, .55); }
+.photo-editor h2 { margin: 0; font-size: 22px; }
+.photo-editor p { margin: 8px 0; }
+.photo-editor-name { color: var(--text-muted); }
+.crop-frame {
+  position: relative; width: min(320px, 100%); aspect-ratio: 1; margin: 12px auto 8px;
+  overflow: hidden; border-radius: 12px; background: var(--bg); cursor: grab; touch-action: none;
+}
+.crop-frame:active { cursor: grabbing; }
+.crop-frame:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.crop-frame canvas { display: block; width: 100%; height: 100%; }
+/* Коло – це аватарка; поза ним те, що лишиться у файлі, але на сайті майже не видно. */
+.crop-mask {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, .45), inset 0 0 0 2px rgba(255, 255, 255, .9);
+}
+.crop-zoom { display: flex; align-items: center; gap: 8px; }
+.crop-zoom .round-button { flex: none; padding: 0; font-size: 22px; line-height: 1; }
+.crop-zoom input { flex: 1; min-width: 0; height: 48px; margin: 0; accent-color: var(--active-stroke); }
+.crop-fill { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.crop-fill > span:first-child { flex-basis: 100%; }
+.crop-fill .round-button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.crop-fill .round-button[aria-pressed='true'] { background: var(--more-bg); color: var(--more-text); border-color: var(--more-bg); }
+.crop-swatch { width: 20px; height: 20px; flex: none; border-radius: 50%; border: 1px solid var(--line); }
+.crop-tools, .photo-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.crop-tools .round-button, .photo-editor-actions .round-button { flex: 1 1 auto; }
+.crop-empty {
+  display: grid; justify-items: center; gap: 4px; margin: 12px 0; padding: 28px 16px; text-align: center;
+  border: 2px dashed var(--btn-border); border-radius: 12px; color: var(--text-muted);
+}
+.photo-editor-help { color: var(--text-muted); }
+.photo-editor .photo-editor-error { margin: 8px 0 0; color: var(--alert); font-weight: 600; }
+.primary-button { background: var(--more-bg); border-color: var(--more-bg); color: var(--more-text); font-weight: 650; }
+.primary-button:hover { background: color-mix(in srgb, var(--more-bg) 85%, black); }
+.round-button:disabled { opacity: .5; cursor: default; }
+
+/* Фото на весь розмір */
+.avatar-button { flex: none; padding: 0; border: 0; border-radius: 50%; background: none; cursor: zoom-in; }
+.avatar-button .avatar { display: block; transition: transform .15s, box-shadow .15s; }
+.avatar-button:hover .avatar { transform: scale(1.04); box-shadow: 0 0 0 3px var(--active-stroke); }
+.avatar-button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.avatar-button-add { position: relative; cursor: pointer; }
+/* Знак «+» у кутку кружечка без фото: сюди можна додати фото. */
+.avatar-add {
+  position: absolute; right: 2px; bottom: 2px; width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 26px; font-weight: 600; line-height: 1;
+  background: var(--more-bg); color: var(--more-text); box-shadow: 0 0 0 3px var(--card);
+}
+.photo-viewer {
+  max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); box-sizing: border-box; padding: 0;
+  border: 1px solid var(--card-stroke); border-radius: 18px; background: var(--card); color: var(--text);
+  box-shadow: 0 12px 40px var(--card-shadow);
+}
+.photo-viewer::backdrop { background: rgba(10, 12, 16, .75); }
+.photo-viewer-body { padding: 16px; font-size: 16px; }
+.photo-viewer img {
+  display: block; max-width: min(512px, calc(100vw - 58px)); max-height: calc(100dvh - 190px);
+  margin: 0 auto; border-radius: 12px;
+}
+.photo-viewer-name { margin: 12px 0 0; text-align: center; font-weight: 600; }
+.photo-viewer-missing { margin: 24px; color: var(--text-muted); }
+.photo-viewer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.photo-viewer-actions .round-button { flex: 1 1 auto; }
+@media (prefers-reduced-motion: reduce) { .avatar-button .avatar { transition: none; } }
+
+/* Форма дат */
+.panel-dates-button { display: block; margin: 4px 0 8px; }
+.date-event { margin: 12px 0 0; padding: 4px 12px 8px; border: 1px solid var(--card-stroke); border-radius: 12px; }
+.date-event legend { padding: 0 6px; font-weight: 650; }
+.date-label { display: block; margin: 8px 0 4px; color: var(--text-muted); }
+.date-input {
+  box-sizing: border-box; width: 100%; min-height: 48px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--text);
+  background: var(--bg); border: 1px solid var(--btn-border); border-radius: 12px;
+}
+.date-input:focus-visible, .date-check input:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.date-parts { display: grid; grid-template-columns: 4.5em 1fr 6em; column-gap: 8px; }
+.date-parts .date-label { grid-row: 1; }
+.date-check { display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; }
+.date-check input { width: 24px; height: 24px; margin: 0; accent-color: var(--more-bg); }
+.dates-editor .date-preview { margin: 10px 0 4px; color: var(--text-muted); }
+.date-preview strong { color: var(--text); }
+
+/* Ланцюжок на схемі */
+.tree-links .link-path { stroke: var(--focus); stroke-width: 3; }
+.has-path .tree-links path:not(.link-path) { opacity: .35; }
+.has-path .card:not(.card-path) { opacity: .4; }
+.card-path:not(.card-active) .card-bg { stroke: var(--focus); stroke-width: 2.5; }
+
+@keyframes panel-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes tree-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .card, .tree-links, .person-panel { transition: none; animation: none; }
+  body { transition: none; }
+}
+
+/* Сторінка входу: великі поля й кнопка, текст не дрібніший за 17px */
+.login { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: start center; padding: 32px 16px; }
+.login-card {
+  width: 100%; max-width: 400px; box-sizing: border-box; display: grid; gap: 16px; padding: 28px 24px;
+  background: var(--card); border: 1px solid var(--card-stroke); border-radius: 20px; box-shadow: 0 12px 32px var(--card-shadow);
+}
+.login-emblem { justify-self: center; width: 64px; height: 64px; object-fit: contain; }
+.login-card h2 { margin: 0; text-align: center; font-size: 26px; }
+.login-intro { margin: 0; text-align: center; color: var(--text-soft); font-size: 17px; line-height: 1.45; }
+.login-field { display: grid; gap: 6px; font-size: 17px; font-weight: 600; }
+.login-field input {
+  box-sizing: border-box; width: 100%; min-height: 52px; padding: 0 14px; font: inherit; font-size: 18px; font-weight: 400;
+  color: var(--text); background: var(--bg); border: 1px solid var(--btn-border); border-radius: 12px;
+}
+.login-field input:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.login-show { justify-self: start; display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 17px; cursor: pointer; }
+.login-show input { width: 22px; height: 22px; margin: 0; accent-color: var(--active-stroke); }
+.login-card .login-error { margin: 0; font-size: 17px; line-height: 1.4; }
+.login-submit, .login-submit:hover { min-height: 52px; font-size: 18px; font-weight: 600; background: var(--more-bg); color: var(--more-text); border-color: var(--more-bg); }
+.login-submit:disabled { opacity: .7; cursor: default; }
+
+/* Хто увійшов – угорі меню */
+.menu-account { margin: 0 0 4px; padding: 8px 14px 12px; border-bottom: 1px solid var(--card-stroke); font-size: 16px; line-height: 1.4; color: var(--text-soft); }
+.menu-account strong { color: var(--text); }
