@@ -24,6 +24,9 @@ const uk = {
   showPassword: 'Показати пароль',
   loginSubmit: 'Увійти',
   loginBusy: 'Входимо…',
+  samsungHintTitle: 'Дивні кольори?',
+  samsungHintText: 'Samsung Internet сам перефарбовує сайти, коли на телефоні темна тема. Щоб побачити справжні кольори: меню\u00a0≡ → Налаштування → Перегляд вебсторінок і прокручування → Темний режим, і вимкніть примусовий темний режим для вебвмісту.',
+  samsungHintClose: 'Зрозуміло',
   loginErrors: {
     badLogin: "Неправильне ім'я або пароль.",
     tooManyTries: 'Забагато невдалих спроб. Зачекайте до 15 хвилин і спробуйте знову.',
@@ -148,6 +151,9 @@ const en: Text = {
   showPassword: 'Show password',
   loginSubmit: 'Sign in',
   loginBusy: 'Signing in…',
+  samsungHintTitle: 'Colours look odd?',
+  samsungHintText: 'Samsung Internet recolours websites when the phone uses a dark theme. To see the real colours: menu\u00a0≡ → Settings → Webpage view and scrolling → Dark mode, and turn off forced dark mode for web content.',
+  samsungHintClose: 'Got it',
   loginErrors: {
     badLogin: 'Wrong name or password.',
     tooManyTries: 'Too many failed attempts. Wait up to 15 minutes and try again.',

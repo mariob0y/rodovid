@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { signIn, SignInFailed, type Account, type SignInError } from './auth';
 import { useText } from './i18n';
+import { hideSamsungHint, samsungHintWanted } from './samsungHint';
 
 /** Сторінка входу: ім'я і пароль. Великі поля й кнопка – сайтом користуються й старші люди. */
 export function LoginPage({ onSignedIn }: { onSignedIn: (account: Account) => void }) {
@@ -10,6 +11,7 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (account: Account) => vo
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<SignInError | null>(null);
+  const [samsungHint, setSamsungHint] = useState(() => samsungHintWanted());
   const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => { nameInput.current?.focus(); }, []);
 
@@ -54,6 +56,15 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (account: Account) => vo
           {busy ? t.loginBusy : t.loginSubmit}
         </button>
       </form>
+      {samsungHint && (
+        <section className="login-hint" aria-labelledby="samsung-hint-title">
+          <h3 id="samsung-hint-title">{t.samsungHintTitle}</h3>
+          <p>{t.samsungHintText}</p>
+          <button type="button" className="round-button" onClick={() => { hideSamsungHint(); setSamsungHint(false); }}>
+            {t.samsungHintClose}
+          </button>
+        </section>
+      )}
     </div>
   );
 }

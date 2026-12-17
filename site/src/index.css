@@ -378,7 +378,7 @@ h1 { font-size: 22px; margin: 0; }
 }
 
 /* Сторінка входу: великі поля й кнопка, текст не дрібніший за 17px */
-.login { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: start center; padding: 32px 16px; }
+.login { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: start center; align-content: start; gap: 16px; padding: 32px 16px; }
 .login-card {
   width: 100%; max-width: 400px; box-sizing: border-box; display: grid; gap: 16px; padding: 28px 24px;
   background: var(--card); border: 1px solid var(--card-stroke); border-radius: 20px; box-shadow: 0 12px 32px var(--card-shadow);
@@ -397,6 +397,13 @@ h1 { font-size: 22px; margin: 0; }
 .login-card .login-error { margin: 0; font-size: 17px; line-height: 1.4; }
 .login-submit, .login-submit:hover { min-height: 52px; font-size: 18px; font-weight: 600; background: var(--more-bg); color: var(--more-text); border-color: var(--more-bg); }
 .login-submit:disabled { opacity: .7; cursor: default; }
+.login-hint {
+  width: 100%; max-width: 400px; box-sizing: border-box; display: grid; gap: 10px; padding: 18px 20px;
+  background: var(--active-bg); border: 1px solid var(--active-stroke); border-radius: 16px; font-size: 17px; line-height: 1.45;
+}
+.login-hint h3 { margin: 0; font-size: 18px; }
+.login-hint p { margin: 0; }
+.login-hint .round-button { justify-self: start; min-height: 44px; }
 
 /* Хто увійшов – угорі меню */
 .menu-account { margin: 0 0 4px; padding: 8px 14px 12px; border-bottom: 1px solid var(--card-stroke); font-size: 16px; line-height: 1.4; color: var(--text-soft); }
