@@ -11,6 +11,10 @@ import { describeHidden, hiddenCount, hiddenRelatives } from './relatives';
 import { HOP_R, lineHops, roundedPath } from './roundedPath';
 import { layoutChain } from './layout/chainLayout';
 import { layoutFamily, type FamilyData } from './layout/familyLayout';
+import { generationLines } from './layout/generationLines';
+
+/** Лінії поколінь тягнемо далеко за край схеми, щоб при прокручуванні вони не обривалися. */
+const GEN_LINE_REACH = 100000;
 
 type Model = ReturnType<typeof gedcomToModel>;
 type Person = Model['indis'][number];
@@ -95,6 +99,10 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
     const hops = lineHops(lines, LINK_R + HOP_R);
     return lines.map((l, i) => roundedPath(l.points, LINK_R, hops[i]));
   }, [layout, origin]);
+
+  // Межі поколінь на фоні. Ряди завжди стоять на кратних відстанях від людини в центрі, тож ключ – це
+  // положення лінії: коли міняється центр, лінії лишаються на місці, з'являються чи зникають лише крайні.
+  const genLines = useMemo(() => generationLines(layout.people.map(p => p.y), GAP_Y).map(y => y - origin.y), [layout, origin]);
 
   // Стабільні ключі: та сама людина лишається тим самим елементом і може анімуватися.
   const cards = useMemo(() => {
@@ -216,6 +224,11 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
     <div className="tree-view">
       <svg ref={svgRef} className={`tree-svg${path ? ' has-path' : ''}`} role="group" aria-label={t.tree}>
         <g ref={viewRef}>
+          <g className="generation-lines" aria-hidden="true">
+            {genLines.map(y => (
+              <line key={Math.round(y)} x1={-GEN_LINE_REACH} x2={GEN_LINE_REACH} y1={y} y2={y} vectorEffect="non-scaling-stroke" />
+            ))}
+          </g>
           <g key={`links:${focusId}`} className="tree-links">
             {layout.unions.map(u => {
               const ux = X(u.x), uy = Y(u.y), dy = uy + UNION_DY;
