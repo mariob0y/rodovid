@@ -5,6 +5,7 @@ import { downloadFile } from './download';
 import { descendantsHtml } from './print/descendants';
 import { printHtml } from './print/printHtml';
 import { checkAuth, signOut, type Account, type AuthState } from './auth';
+import { formatSavedAt } from './dates';
 import { mediaFiles, NoGedcomError, packGedcom, unpackGedcom, zipName } from './gedPackage';
 import { FamilyTree } from './FamilyTree';
 import { readExtras, readNotes, type PersonExtras } from './gedcomExtras';
@@ -19,6 +20,9 @@ import { SearchDialog } from './SearchDialog';
 import { fullName as nameOf } from './personText';
 import { photoChanged, photoUrl, setPackagedMedia } from './photo';
 import { uploadDates, uploadPhoto } from './photoUpload';
+import {
+  forgetSavedFamily, keepPhotos, logoutPending, markLogoutPending, offlineSince, onFirstControl, warmFamily,
+} from './offline/register';
 import { useTheme } from './theme';
 
 type Model = ReturnType<typeof gedcomToModel>;
@@ -81,6 +85,11 @@ export default function App() {
    * Користувач (user) лише дивиться й експортує: ні змін, ні свого файлу.
    */
   const [auth, setAuth] = useState<AuthState | { kind: 'checking' }>({ kind: 'checking' });
+  /**
+   * Без інтернету: родовід – копія, збережена на телефоні (src/offline/), із часом, коли її збережено.
+   * Тоді нічого не змінюємо: зміни йдуть лише через сервер.
+   */
+  const [offline, setOffline] = useState<Date | null>(null);
   const canImport = auth.kind === 'none' || (auth.kind === 'signedIn' && auth.account.role === 'admin');
   const canImportRef = useRef(canImport);
   useEffect(() => { canImportRef.current = canImport; }, [canImport]);
@@ -94,7 +103,15 @@ export default function App() {
     setSource({ text, name: 'family.ged' });
     setModel(gedcomToModel(text));
     setExtras(readExtras(text));
+    savedFor(r, text);
   };
+  /** Родовід прийшов: із сервера – зберегти на телефоні і фото; з копії на телефоні – позначити, що без інтернету. */
+  const savedFor = (r: Response, text: string) => {
+    const since = offlineSince(r);
+    setOffline(since ?? null);
+    if (!since) keepPhotos(familyPhotos(text));
+  };
+  const familyPhotos = (text: string) => mediaFiles(text).map(f => photoUrl(f)).filter((u): u is string => !!u?.startsWith('/media/'));
   const savePhoto = async (id: string, photo: Blob) => {
     photoChanged(await uploadPhoto(id, photo));
     await reload();
@@ -153,8 +170,12 @@ export default function App() {
   /** Справжня родина з data/family.ged (див. vite.config.ts) – після входу. Змінювати її може лише адмін. */
   const loadFamily = (account: Account) => {
     setAuth({ kind: 'signedIn', account });
-    fetch('/family.ged').then(r => (r.ok ? r.text() : Promise.reject(r.status)))
-      .then(t => { open(t, 'family.ged', DEFAULT_FOCUS); setEditable(account.role === 'admin'); })
+    fetch('/family.ged').then(async r => (r.ok ? { r, text: await r.text() } : Promise.reject(r.status)))
+      .then(({ r, text }) => {
+        open(text, 'family.ged', DEFAULT_FOCUS);
+        savedFor(r, text);
+        setEditable(account.role === 'admin' && !offlineSince(r));
+      })
       .catch(status => (status === 401 ? signedOut() : demo()));
   };
   /** Вихід (або вхід закінчився): ховаємо все, що бачили, і показуємо сторінку входу. */
@@ -169,14 +190,50 @@ export default function App() {
     setEditable(false);
     setError('');
     setNotice('');
+    setOffline(null);
     setAuth({ kind: 'signedOut' });
   };
+  /** «Вийти»: сховати родовід, стерти копію з телефона й вийти на сервері; без мережі – вийти при наступному відкритті. */
+  const logout = async () => {
+    signedOut();
+    await forgetSavedFamily();
+    markLogoutPending(!(await signOut()));
+  };
   useEffect(() => {
-    checkAuth().then(state => {
+    (async () => {
+      // Минулого разу «Вийти» натиснули без інтернету: спершу завершуємо вихід на сервері.
+      if (logoutPending()) {
+        await forgetSavedFamily();
+        if (!(await signOut())) return setAuth({ kind: 'signedOut' });
+        markLogoutPending(false);
+      }
+      const state = await checkAuth();
       if (state.kind === 'signedIn') loadFamily(state.account);
       else { setAuth(state); if (state.kind === 'none') demo(); }
-    });
+    })();
   }, []);
+
+  // Перше відкриття після встановлення service worker: зберегти родину на телефоні вже зараз.
+  const sourceText = auth.kind === 'signedIn' && !offline ? source?.text : undefined;
+  useEffect(() => {
+    if (!sourceText) return;
+    return onFirstControl(() => { warmFamily().then(ok => { if (ok) keepPhotos(familyPhotos(sourceText)); }); });
+  }, [sourceText]);
+
+  // Інтернет повернувся: перечитуємо родовід із сервера (людина в центрі лишається), знову можна змінювати.
+  useEffect(() => {
+    if (!offline) return;
+    const back = async () => {
+      const state = await checkAuth();
+      if (state.kind === 'signedOut') return signedOut();
+      if (state.kind !== 'signedIn' || state.offline) return;
+      setAuth(state);
+      await reload().catch(() => {});
+      setEditable(state.account.role === 'admin');
+    };
+    window.addEventListener('online', back);
+    return () => window.removeEventListener('online', back);
+  }, [offline]);
 
   // Свій .ged можна й перетягнути у вікно. Файл читається в браузері й нікуди не надсилається.
   useEffect(() => {
@@ -223,7 +280,7 @@ export default function App() {
             if (html) printHtml(html);
           } : undefined}
           printName={view?.model ? nameOf(view.model.indis.find(i => i.id === focusId), t.unknownName) : undefined}
-          onLogout={auth.kind === 'signedIn' ? () => { signOut().then(signedOut); } : undefined} />}
+          onLogout={auth.kind === 'signedIn' ? () => { void logout(); } : undefined} />}
         <div className="header-actions">
           {model && (
             <button type="button" className="round-button search-open" onClick={() => setSearching(true)}>
@@ -250,6 +307,12 @@ export default function App() {
           onPick={id => { setSearching(false); closeKin(); setFocusId(id); setSelectedId(id); }} />
       )}
       {error && <p role="alert">{t[error]}</p>}
+      {offline && (
+        <p role="status" className="notice offline-notice">
+          {t.offlineCopy(formatSavedAt(offline, lang))}
+          {auth.kind === 'signedIn' && auth.account.role === 'admin' && <> {t.offlineNoEdits}</>}
+        </p>
+      )}
       {notice && <p role="status" className="notice">{notice}</p>}
       {view.model && (
         <div className={`workspace${path && pathView === 'chain' ? ' workspace-chain' : ''}`}>

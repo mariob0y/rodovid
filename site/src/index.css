@@ -75,6 +75,8 @@ h1 { font-size: 22px; margin: 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [role='alert'] { margin: 0 16px; color: var(--alert); }
 .notice { margin: 8px 16px 0; color: var(--text-soft); }
+/* Без інтернету показано копію з телефона: видно, але не заважає дереву. */
+.offline-notice { font-size: 16px; line-height: 1.4; }
 
 /* Кнопки */
 .round-button {
@@ -411,6 +413,11 @@ h1 { font-size: 22px; margin: 0; }
 /* Ім'я людини в центрі під пунктом «Друкувати нащадків». */
 .menu-item .menu-hint { display: block; font-size: 15px; line-height: 1.3; color: var(--text-soft); }
 .menu-item:has(.menu-hint) { padding-top: 6px; padding-bottom: 6px; }
+/* «Встановити як додаток» на iPhone: пояснення під пунктом. width: 0 + min-width – не розширює меню, лише переноситься. */
+.menu-install-help {
+  width: 0; min-width: 100%; box-sizing: border-box; margin: 0 0 4px; padding: 10px 14px; border-radius: 12px;
+  background: var(--btn-hover); font-size: 16px; line-height: 1.45; color: var(--text);
+}
 .menu-center {
   display: inline-block; margin: 3px 4px 1px 0; padding: 1px 9px; border-radius: 999px;
   background: var(--center); color: var(--center-text); font-size: 13px; font-weight: 750; line-height: 1.5; vertical-align: 1px;

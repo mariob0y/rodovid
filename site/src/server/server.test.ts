@@ -116,6 +116,8 @@ async function fakeDist() {
   await mkdir(join(dist, 'assets'))
   await writeFile(join(dist, 'index.html'), '<!doctype html><title>Родовід</title>')
   await writeFile(join(dist, 'assets', 'index-abc123.js'), 'console.log(1)')
+  await writeFile(join(dist, 'sw.js'), 'self.x = 1')
+  await writeFile(join(dist, 'manifest.webmanifest'), '{"name":"Родовід"}')
   await writeFile(join(dist, '.secret'), 'hidden')
   return dist
 }
@@ -152,6 +154,21 @@ describe('production server', () => {
     expect(js.headers.get('cache-control')).toContain('immutable')
     expect((await fetch(run.base + '/some/page')).status).toBe(200) // адреса без розширення – сторінка сайту
     expect((await fetch(run.base + '/missing.js')).status).toBe(404)
+  })
+
+  it('serves the service worker and the manifest so that the site can be installed and updated', async () => {
+    // Service worker не з assets/: браузер мусить щоразу бачити нову версію, інакше оновлення сайту не дійде до телефонів.
+    const sw = await fetch(run.base + '/sw.js')
+    expect(sw.status).toBe(200)
+    expect(sw.headers.get('content-type')).toContain('text/javascript')
+    expect(sw.headers.get('cache-control')).toBe('no-cache')
+    const manifest = await fetch(run.base + '/manifest.webmanifest')
+    expect(manifest.headers.get('content-type')).toBe('application/manifest+json')
+    // CSP пропускає власний service worker і маніфест (worker-src і manifest-src беруться з default-src/script-src 'self').
+    const csp = sw.headers.get('content-security-policy') ?? ''
+    expect(csp).toContain("default-src 'self'")
+    expect(csp).toContain("script-src 'self'")
+    expect(csp).not.toMatch(/worker-src|manifest-src/)
   })
 
   it('sends security headers', async () => {

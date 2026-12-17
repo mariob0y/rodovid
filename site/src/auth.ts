@@ -1,4 +1,5 @@
 /** Вхід з боку сторінки. Сам вхід і права перевіряє сервер (src/server/auth.ts), тут лише запити до нього. */
+import { offlineSince, servedOffline } from './offline/register';
 
 export type Role = 'admin' | 'user';
 export type Account = { name: string; role: Role };
@@ -7,19 +8,22 @@ export type AuthState =
   /** Сервера входу немає: зібраний сайт чи файл без сервера. Як і раніше – демо й свій файл. */
   | { kind: 'none' }
   | { kind: 'signedOut' }
-  | { kind: 'signedIn'; account: Account };
+  /** offline – сервер недоступний, показуємо копію, збережену на телефоні тоді (src/offline/). */
+  | { kind: 'signedIn'; account: Account; offline?: Date };
 
 export async function checkAuth(): Promise<AuthState> {
   let r: Response;
   try {
     r = await fetch('/auth/me', { cache: 'no-store' });
   } catch {
-    return { kind: 'none' };
+    // Немає мережі й немає збереженої копії. Якщо сторінку відкрив наш service worker, сервер родини є –
+    // показуємо вхід (він скаже, що немає зв'язку), а не демородину.
+    return servedOffline() ? { kind: 'signedOut' } : { kind: 'none' };
   }
   // Без нашого сервера на цю адресу відповідає звичайна сторінка (HTML) чи 404.
   if (!r.headers.get('content-type')?.includes('application/json')) return { kind: 'none' };
   const body = await r.json().catch(() => ({})) as { account?: Account | null };
-  if (r.ok && body.account) return { kind: 'signedIn', account: body.account };
+  if (r.ok && body.account) return { kind: 'signedIn', account: body.account, offline: offlineSince(r) };
   return { kind: 'signedOut' };
 }
 
@@ -46,6 +50,8 @@ export async function signIn(name: string, password: string): Promise<Account> {
   throw new SignInFailed(r.status === 401 ? 'badLogin' : r.status === 429 ? 'tooManyTries' : 'loginFailed');
 }
 
-export async function signOut(): Promise<void> {
-  await fetch('/auth/logout', { method: 'POST', headers: { 'X-Rodovid': 'logout' } }).catch(() => {});
+/** Вихід на сервері. false – сервер зараз недоступний (тоді вихід доведеться повторити, див. App.tsx). */
+export async function signOut(): Promise<boolean> {
+  const r = await fetch('/auth/logout', { method: 'POST', headers: { 'X-Rodovid': 'logout' } }).catch(() => null);
+  return !!r?.ok;
 }

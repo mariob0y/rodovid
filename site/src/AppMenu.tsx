@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Account } from './auth';
 import { useText } from './i18n';
+import { useInstall } from './offline/install';
 
 /**
  * Меню ліворуч у шапці: завантажити свій .ged чи .zip (родовід із фото) і зберегти відкритий родовід файлом.
@@ -21,6 +22,9 @@ export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onP
 }) {
   const t = useText();
   const [open, setOpen] = useState(false);
+  const { way: installWay, install } = useInstall();
+  /** На iPhone пункт «Встановити» лише розгортає пояснення: встановлює сам Safari. */
+  const [installHelp, setInstallHelp] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -84,6 +88,18 @@ export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onP
               <small className="menu-hint"><span className="menu-center">{t.inCenter}</span> {printName}</small>
             )}</span>
           </button>
+          {installWay && (
+            <button type="button" className="menu-item" aria-expanded={installWay === 'ios' ? installHelp : undefined}
+              onClick={() => {
+                if (installWay === 'ios') return setInstallHelp(h => !h);
+                setOpen(false);
+                install();
+              }}>
+              <InstallIcon />
+              <span>{t.installApp}<small className="menu-hint">{t.installAppHint}</small></span>
+            </button>
+          )}
+          {installWay === 'ios' && installHelp && <p className="menu-install-help">{t.installIosHelp}</p>}
           {onLogout && (
             <button type="button" className="menu-item menu-logout" onClick={() => { setOpen(false); onLogout(); }}>
               <LogoutIcon /><span>{t.logout}</span>
@@ -137,6 +153,15 @@ function PrintIcon() {
       <path d="M7 8.5V4h10v4.5" />
       <rect x="3.5" y="8.5" width="17" height="8" rx="2" />
       <path d="M7 14h10v6H7z" />
+    </svg>
+  );
+}
+
+function InstallIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+      <path d="M12 7v7M9 11l3 3 3-3M10.5 18.5h3" />
     </svg>
   );
 }

@@ -36,6 +36,8 @@
 *.TIFF
 # Значки сайту – не фото людей: без них у збірці не буде іконки
 !site/public/icon-192.png
+!site/public/icon-512.png
+!site/public/icon-maskable-512.png
 !site/public/apple-touch-icon.png
 !site/icons/*.webp
 
