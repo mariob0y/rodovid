@@ -7,13 +7,16 @@ import { useText } from './i18n';
  * Файли читаються й зберігаються в самому браузері, нікуди не надсилаються.
  * Після входу тут же видно, хто увійшов, і є «Вийти».
  */
-export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onLogout }: {
+export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onPrint, printName, onLogout }: {
   account?: Account;
   /** undefined – завантажувати свій файл не можна (користувач лише переглядає). */
   onOpenFile?: (file: File) => void;
   /** undefined – родовід ще не відкрито, експортувати нічого. */
   onExport?: () => void;
   onExportWithPhotos?: () => void;
+  /** Друк нащадків людини в центрі дерева; printName – її ім'я під пунктом. */
+  onPrint?: () => void;
+  printName?: string;
   onLogout?: () => void;
 }) {
   const t = useText();
@@ -73,6 +76,14 @@ export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onL
             onClick={() => { setOpen(false); onExportWithPhotos?.(); }}>
             <PackageIcon /><span>{t.exportWithPhotos}</span>
           </button>
+          <button type="button" className="menu-item" disabled={!onPrint}
+            onClick={() => { setOpen(false); onPrint?.(); }}>
+            <PrintIcon />
+            {/* Позначка «У центрі» – така сама, як над карткою в дереві: видно, чиїх нащадків друкуємо. */}
+            <span>{t.printDescendants}{printName && (
+              <small className="menu-hint"><span className="menu-center">{t.inCenter}</span> {printName}</small>
+            )}</span>
+          </button>
           {onLogout && (
             <button type="button" className="menu-item menu-logout" onClick={() => { setOpen(false); onLogout(); }}>
               <LogoutIcon /><span>{t.logout}</span>
@@ -116,6 +127,16 @@ function PackageIcon() {
       <rect x="3.5" y="5" width="17" height="14" rx="2" />
       <circle cx="9" cy="10" r="1.6" />
       <path d="m20.5 15.5-4.5-4.5-8 8" />
+    </svg>
+  );
+}
+
+function PrintIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M7 8.5V4h10v4.5" />
+      <rect x="3.5" y="8.5" width="17" height="8" rx="2" />
+      <path d="M7 14h10v6H7z" />
     </svg>
   );
 }

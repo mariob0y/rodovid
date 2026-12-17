@@ -18,6 +18,7 @@ The site reads a plain [GEDCOM](https://en.wikipedia.org/wiki/GEDCOM) file (`.ge
 - **Complicated families:** several marriages, only one known parent, adopted children, a person who appears on the tree twice.
 - **A proof-reading book** (`npm run book`): two PDFs, one for phones and one for printing on A4, so older relatives can check the records with a pen. Ukrainian only.
 - **Sign-in and roles.** The real family tree is visible only after signing in. An admin changes dates and photos right from a person's card (changes are written to the file on disk); a user can only view and export.
+- **Print descendants** (in the menu): the descendants of the person in the centre of the tree, on landscape A4. Like the paper family trees relatives are used to: a numbered list by generation in two columns («1. Name Surname (married name), *date (place) – †date (place), occupation. Residence: … Education: … Marriage: …», from the standard GEDCOM tags OCCU, RESI, EDUC, RELI, TITL, NATI, PROP, FACT, EVEN; below each entry the notes on the person, their events and marriage, without links) and a chart with the same numbers (men in squares, women in circles, generations in Roman numerals). The browser prints it or saves it as PDF. Ukrainian only.
 - **Import and export** in the menu: open your own `.ged` or a `.zip` with photos, save the open tree as `.ged` or as `.zip` together with all photos. Everything happens in the browser; nothing is sent anywhere.
 
 ## Quick start
@@ -94,6 +95,7 @@ All from the `site/` folder:
 - `src/kinship.ts` names relationships, including the Ukrainian distinction between a father's brother (*stryi*) and a mother's brother (*vuiko*).
 - `src/dates.ts` formats every date shown on screen.
 - `src/translit.ts` handles transliteration for the English version.
+- `src/print/descendants.ts` builds descendants for print: numbering, entry text, chart (pure functions); `src/print/printHtml.ts` prints through the browser.
 - `src/gedPackage.ts` packs the family tree and its photos into a `.zip` ([`fflate`](https://github.com/101arrowz/fflate)).
 - `vite.config.ts` is the dev server: it serves `data/`, accepts date and photo edits and checks sign-in. `src/server/auth.ts` holds passwords (scrypt), sessions, attempt limits and the access rule.
 

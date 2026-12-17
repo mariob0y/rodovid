@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { gedcomToModel } from 'topola/gedcom';
 import { AppMenu } from './AppMenu';
 import { downloadFile } from './download';
+import { descendantsHtml } from './print/descendants';
+import { printHtml } from './print/printHtml';
 import { checkAuth, signOut, type Account, type AuthState } from './auth';
 import { mediaFiles, NoGedcomError, packGedcom, unpackGedcom, zipName } from './gedPackage';
 import { FamilyTree } from './FamilyTree';
-import { readExtras, type PersonExtras } from './gedcomExtras';
+import { readExtras, readNotes, type PersonExtras } from './gedcomExtras';
 import { LangContext, TEXT, useLangState } from './i18n';
 import { KinshipPanel } from './KinshipPanel';
 import { LoginPage } from './LoginPage';
@@ -14,6 +16,7 @@ import { closestChainTree } from './layout/chainLayout';
 import { bestFocus, layoutFamily, type FamilyData } from './layout/familyLayout';
 import { PersonPanel } from './PersonPanel';
 import { SearchDialog } from './SearchDialog';
+import { fullName as nameOf } from './personText';
 import { photoChanged, photoUrl, setPackagedMedia } from './photo';
 import { uploadDates, uploadPhoto } from './photoUpload';
 import { useTheme } from './theme';
@@ -213,6 +216,13 @@ export default function App() {
           onOpenFile={canImport ? openFile : undefined}
           onExport={source ? () => downloadFile(source.text, source.name, 'text/plain;charset=utf-8') : undefined}
           onExportWithPhotos={source ? exportWithPhotos : undefined}
+          // Друк нащадків людини в центрі. Українською, як звичні паперові родоводи: з початкового файлу, не з англійського вигляду.
+          // Примітки читаємо з тексту файлу лише в момент друку.
+          onPrint={model && source ? () => {
+            const html = descendantsHtml(model, extras, focusId, readNotes(source.text));
+            if (html) printHtml(html);
+          } : undefined}
+          printName={view?.model ? nameOf(view.model.indis.find(i => i.id === focusId), t.unknownName) : undefined}
           onLogout={auth.kind === 'signedIn' ? () => { signOut().then(signedOut); } : undefined} />}
         <div className="header-actions">
           {model && (
