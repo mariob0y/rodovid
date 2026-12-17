@@ -99,6 +99,14 @@ export default function App() {
   useEffect(() => { canImportRef.current = canImport; }, [canImport]);
   /** Відкрито родовід із сервера (не свій файл і не демо): лише його перечитуємо, коли додаток знову відкривають. */
   const fromServer = useRef(false);
+  /** Те саме для показу: документи (PDF справ) відкриваються лише з сервера. */
+  const [serverFamily, setServerFamily] = useState(false);
+  const setFromServer = (v: boolean) => { fromServer.current = v; setServerFamily(v); };
+  /** У кого є документи: скріпка на картці дерева. Лише для родоводу із сервера – там документи й лежать. */
+  const withDocuments = useMemo(
+    () => new Set(serverFamily ? [...(extras ?? [])].filter(([, e]) => e.documents.length).map(([id]) => id) : []),
+    [extras, serverFamily],
+  );
   const sourceRef = useRef(source);
   useEffect(() => { sourceRef.current = source; }, [source]);
   const offlineRef = useRef(offline);
@@ -114,7 +122,7 @@ export default function App() {
     setModel(gedcomToModel(text));
     setExtras(readExtras(text));
     savedFor(r, text);
-    fromServer.current = true;
+    setFromServer(true);
   };
   /** Родовід прийшов: із сервера – зберегти на телефоні і фото; з копії на телефоні – позначити, що без інтернету. */
   const savedFor = (r: Response, text: string) => {
@@ -135,7 +143,7 @@ export default function App() {
   const open = (text: string, name: string, focus?: string, media?: Map<string, Uint8Array>) => {
     const m = gedcomToModel(text);
     if (!m.indis.length) return setError('noPeople');
-    fromServer.current = false;
+    setFromServer(false);
     setError('');
     setNotice('');
     setPackagedMedia(media ?? null);
@@ -196,7 +204,7 @@ export default function App() {
     fetch('/family.ged').then(async r => (r.ok ? { r, text: await r.text() } : Promise.reject(r.status)))
       .then(({ r, text }) => {
         open(text, 'family.ged', DEFAULT_FOCUS);
-        fromServer.current = true;
+        setFromServer(true);
         savedFor(r, text);
         setEditable(account.role === 'admin' && !offlineSince(r));
       })
@@ -215,7 +223,7 @@ export default function App() {
     setError('');
     setNotice('');
     setOffline(null);
-    fromServer.current = false;
+    setFromServer(false);
     setAuth({ kind: 'signedOut' });
   };
   /** «Вийти»: сховати родовід, стерти копію з телефона й вийти на сервері; без мережі – вийти при наступному відкритті. */
@@ -396,7 +404,7 @@ export default function App() {
               marked={kin ? [kin.from, kin.to].filter((id): id is string => !!id) : undefined}
               path={path ?? undefined} chainOnly={pathView === 'chain'}
               onSelect={id => (kin ? id !== kin.from && setKinTo(id) : setSelectedId(id))}
-              onFocus={setFocusId} homeKey={homeKey} />
+              withDocuments={withDocuments} onFocus={setFocusId} homeKey={homeKey} />
             {path && (
               <div className="path-bar" role="group" aria-label={t.pathBar}>
                 {(['tree', 'near', 'chain'] as const).map(v => (
@@ -417,7 +425,8 @@ export default function App() {
               onSelect={setSelectedId} onFocus={setFocusId} onClose={() => setSelectedId(null)}
               onCompare={id => setKin({ from: id, to: null })}
               onSavePhoto={editable ? savePhoto : undefined}
-              onSaveDates={editable ? saveDates : undefined} />
+              onSaveDates={editable ? saveDates : undefined}
+              documents={serverFamily && auth.kind === 'signedIn' ? (offline ? 'offline' : 'online') : 'none'} />
           )}
         </div>
       )}

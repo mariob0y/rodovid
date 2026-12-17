@@ -12,6 +12,7 @@ import { createServer } from 'vite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createSiteServer } from '../../server'
 import { hashPassword, writeUsers } from './auth'
+import { byteRange } from './family'
 
 const site = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -90,6 +91,38 @@ function accessSuite(title: string, start: () => Promise<Running>) {
       expect(r.status).toBe(200)
     })
 
+    it('serves PDF documents only after signing in, in parts when asked', async () => {
+      const bytes = new TextEncoder().encode('%PDF-1.4 вигадана справа %%EOF')
+      await mkdir(join(run.dir, 'media', 'docs'), { recursive: true })
+      await writeFile(join(run.dir, 'media', 'docs', 'Справа 1.pdf'), bytes)
+      await writeFile(join(run.dir, 'media', 'docs', 'notes.txt'), 'не документ')
+      const path = '/media/docs/' + encodeURIComponent('Справа 1.pdf')
+      expect((await call('GET', path)).status).toBe(401)
+      expect((await call('PUT', path, 'user', { body: 'x' })).status).toBe(403)
+      expect((await call('GET', '/media/docs/notes.txt', 'user')).status).toBe(404)
+      expect((await call('GET', '/media/docs/none.pdf', 'user')).status).toBe(404)
+
+      const whole = await call('GET', path, 'user')
+      expect(whole.status).toBe(200)
+      expect(whole.headers.get('content-type')).toBe('application/pdf')
+      expect(whole.headers.get('accept-ranges')).toBe('bytes')
+      expect(whole.headers.get('content-disposition')).toBe(`inline; filename*=UTF-8''${encodeURIComponent('Справа 1.pdf')}`)
+      expect(new Uint8Array(await whole.arrayBuffer())).toEqual(bytes)
+
+      const part = await call('GET', path, 'user', { headers: { Range: 'bytes=1-3' } })
+      expect(part.status).toBe(206)
+      expect(part.headers.get('content-range')).toBe(`bytes 1-3/${bytes.length}`)
+      expect(new TextDecoder().decode(await part.arrayBuffer())).toBe('PDF')
+      const tail = await call('GET', path, 'admin', { headers: { Range: 'bytes=-5' } })
+      expect(new TextDecoder().decode(await tail.arrayBuffer())).toBe('%%EOF')
+      const beyond = await call('GET', path, 'user', { headers: { Range: `bytes=${bytes.length}-` } })
+      expect(beyond.status).toBe(416)
+      expect(beyond.headers.get('content-range')).toBe(`bytes */${bytes.length}`)
+      const head = await call('HEAD', path, 'user')
+      expect(head.status).toBe(200)
+      expect(head.headers.get('content-length')).toBe(String(bytes.length))
+    })
+
     it('does not crash on a malformed address', async () => {
       expect((await call('GET', '/media/%E0%A4%A', 'user')).status).toBe(404)
       expect((await call('GET', '/family.ged', 'user')).status).toBe(200)
@@ -116,6 +149,7 @@ async function fakeDist() {
   await mkdir(join(dist, 'assets'))
   await writeFile(join(dist, 'index.html'), '<!doctype html><title>Родовід</title>')
   await writeFile(join(dist, 'assets', 'index-abc123.js'), 'console.log(1)')
+  await writeFile(join(dist, 'assets', 'pdf.worker.min-abc123.mjs'), 'self.x = 1')
   await writeFile(join(dist, 'sw.js'), 'self.x = 1')
   await writeFile(join(dist, 'manifest.webmanifest'), '{"name":"Родовід"}')
   await writeFile(join(dist, '.secret'), 'hidden')
@@ -152,6 +186,9 @@ describe('production server', () => {
     const js = await fetch(run.base + '/assets/index-abc123.js')
     expect(js.headers.get('content-type')).toContain('text/javascript')
     expect(js.headers.get('cache-control')).toContain('immutable')
+    // Робочий потік переглядача PDF – модуль .mjs: з іншим типом браузер його не запустить.
+    const worker = await fetch(run.base + '/assets/pdf.worker.min-abc123.mjs')
+    expect(worker.headers.get('content-type')).toContain('text/javascript')
     expect((await fetch(run.base + '/some/page')).status).toBe(200) // адреса без розширення – сторінка сайту
     expect((await fetch(run.base + '/missing.js')).status).toBe(404)
   })
@@ -250,4 +287,20 @@ describe('production server on Fly.io', () => {
     expect((await login(run.base, 'user', 'user-test-pass', from('198.51.100.7'))).status).toBe(429)
     expect((await login(run.base, 'user', 'user-test-pass', from('198.51.100.8'))).status).toBe(200)
   }, 60_000)
+})
+
+describe('byteRange', () => {
+  it('reads the single byte ranges a PDF viewer asks for', () => {
+    expect(byteRange(undefined, 100)).toBeNull()
+    expect(byteRange('bytes=0-9', 100)).toEqual({ start: 0, end: 9 })
+    expect(byteRange('bytes=90-', 100)).toEqual({ start: 90, end: 99 })
+    expect(byteRange('bytes=90-500', 100)).toEqual({ start: 90, end: 99 })
+    expect(byteRange('bytes=-10', 100)).toEqual({ start: 90, end: 99 })
+    expect(byteRange('bytes=-500', 100)).toEqual({ start: 0, end: 99 })
+    expect(byteRange('bytes=0-9,20-29', 100)).toBeNull()
+    expect(byteRange('items=0-9', 100)).toBeNull()
+    expect(byteRange('bytes=100-', 100)).toBe('bad')
+    expect(byteRange('bytes=9-5', 100)).toBe('bad')
+    expect(byteRange('bytes=-', 100)).toBe('bad')
+  })
 })

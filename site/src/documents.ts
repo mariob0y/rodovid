@@ -1,0 +1,35 @@
+/**
+ * Документи PDF – відскановані архівні справи, прикріплені до джерел родоводу (gedcomExtras.ts, DocumentInfo).
+ * Лежать поруч із фото: data/media/docs/… → /media/docs/…, віддає їх лише сервер і лише після входу.
+ * На сайті – стиснені копії (scripts/compress-pdf.py), оригінали – в Андрія.
+ */
+import { mediaPath } from './photo';
+
+/** Адреса документа на сервері; undefined – зовнішня адреса чи шлях поза media/. */
+export function documentUrl(file: string): string | undefined {
+  const path = mediaPath(file);
+  return path ? '/media/' + path.split('/').map(encodeURIComponent).join('/') : undefined;
+}
+
+/** Назва файлу для «Завантажити»: остання частина шляху. */
+export function documentFileName(file: string): string {
+  return file.replace(/\\/g, '/').split('/').pop() || 'document.pdf';
+}
+
+/**
+ * Скільки пікселів малювати на сторінку: ширина на екрані × щільність екрана,
+ * але не більше maxPixels усього (телефони, особливо iPhone, мають межу пам'яті на полотна).
+ */
+export function canvasSize(cssWidth: number, ratio: number, dpr: number, maxPixels = 6_000_000): { width: number; height: number } {
+  let width = Math.max(1, Math.round(cssWidth * dpr));
+  let height = Math.max(1, Math.round(width * ratio));
+  if (width * height > maxPixels) {
+    const k = Math.sqrt(maxPixels / (width * height));
+    width = Math.max(1, Math.floor(width * k));
+    height = Math.max(1, Math.floor(height * k));
+  }
+  return { width, height };
+}
+
+/** Кроки масштабу переглядача: 1 – сторінка на всю ширину вікна. */
+export const ZOOM_STEPS = [1, 1.5, 2, 3, 4];

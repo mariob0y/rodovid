@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { gedcomToModel } from 'topola/gedcom';
 import { formatDate, lifespan } from './dates';
-import type { PersonExtras } from './gedcomExtras';
+import type { DocumentInfo, PersonExtras } from './gedcomExtras';
+import { documentFileName, documentUrl } from './documents';
+import { DocumentViewer } from './DocumentViewer';
 import { useLang, useText } from './i18n';
 import { photoUrl } from './photo';
 import { DatesEditor } from './DatesEditor';
@@ -17,7 +19,7 @@ type Person = Model['indis'][number];
 type Event = Person['birth'];
 
 /** Картка людини: збоку на комп'ютері, знизу на телефоні (див. index.css). */
-export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFocus, onCompare, onSavePhoto, onSaveDates, onClose }: {
+export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFocus, onCompare, onSavePhoto, onSaveDates, documents = 'none', onClose }: {
   model: Model; extras?: PersonExtras; id: string;
   /** Людина в центрі дерева: під іменем пишемо, ким їй доводиться ця людина. */
   centerId: string;
@@ -30,6 +32,11 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
   onSavePhoto?: (id: string, photo: Blob) => Promise<void>;
   /** Зберегти дати народження й смерті; немає – кнопки «Змінити дати» не показуємо. */
   onSaveDates?: (id: string, dates: Partial<Record<EventTag, string>>) => Promise<void>;
+  /**
+   * Документи PDF (справи з джерел) лежать лише на сервері: online – можна відкрити, offline – родовід
+   * з копії на телефоні, документів немає; none – свій файл чи демо, розділу не показуємо.
+   */
+  documents?: 'online' | 'offline' | 'none';
   onClose: () => void;
 }) {
   const lang = useLang(), t = useText();
@@ -42,6 +49,8 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
   const avatarButton = useRef<HTMLButtonElement>(null);
   /** Для кого відкрита форма дат. */
   const [datesFor, setDatesFor] = useState<string | null>(null);
+  /** Відкритий документ (і чия це картка: інша людина – документ закривається). */
+  const [doc, setDoc] = useState<{ id: string; info: DocumentInfo } | null>(null);
   // Нова людина: читач екрана й клавіатура починають з її імені, а панель – згори.
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -168,6 +177,27 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
         </Section>
       )}
 
+      {documents !== 'none' && !!extras?.documents.length && (
+        <Section title={t.documents}>
+          {documents === 'offline' && <p className="panel-empty">{t.documentsOffline}</p>}
+          <ul className="panel-documents">
+            {extras.documents.map(d => documentUrl(d.file) && (
+              <li key={d.file}>
+                <button type="button" className="doc-open" disabled={documents === 'offline'}
+                  onClick={() => setDoc({ id, info: d })} aria-label={t.documentOf(d.title)}>
+                  <DocumentIcon />
+                  <span>{d.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {doc?.id === id && documents === 'online' && documentUrl(doc.info.file) && (
+        <DocumentViewer url={documentUrl(doc.info.file)!} title={doc.info.title} fileName={documentFileName(doc.info.file)}
+          onClose={() => setDoc(null)} />
+      )}
+
       {!!i.notes?.length && (
         <Section title={t.notes}>
           {i.notes.map((n, k) => <p key={k} className="panel-note">{n}</p>)}
@@ -197,6 +227,15 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
 /** Для підпису посилання: «localhistory.org.ua», «web.archive.org». */
 function hostOf(url: string): string {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
+}
+
+function DocumentIcon() {
+  return (
+    <svg className="doc-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M6 2.5h8.5L19 7v14.5H6z" />
+      <path d="M14 2.5V7.5h5M9 12h7M9 15.5h7M9 19h4.5" />
+    </svg>
+  );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

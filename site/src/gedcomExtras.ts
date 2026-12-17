@@ -1,5 +1,6 @@
-// Те, чого не передає розбір Topola: прізвища після шлюбу, джерела і тип зв'язку з батьками.
-// Читаємо лише стандартні поля GEDCOM 5.5.1 (NAME + TYPE married, FAMC + PEDI, NOTE джерела) і поширені _MARNM, WWW.
+// Те, чого не передає розбір Topola: прізвища після шлюбу, джерела, документи джерел і тип зв'язку з батьками.
+// Читаємо лише стандартні поля GEDCOM 5.5.1 (NAME + TYPE married, FAMC + PEDI, NOTE і OBJE джерела) і поширені _MARNM, WWW.
+import { mediaPath } from './photo';
 
 export interface SourceLink {
   url: string;
@@ -10,6 +11,20 @@ export interface SourceInfo {
   title: string;
   /** Інтернет-адреси з приміток джерела (NOTE) чи поля WWW. */
   links: SourceLink[];
+}
+
+/**
+ * Документ PDF (відсканована архівна справа), прикріплений до джерела:
+ * `0 @S1@ SOUR` → `1 OBJE` → `2 FILE docs/справа.pdf` → `3 FORM pdf` (і `3 TITL` – назва документа),
+ * або `1 OBJE @O1@` – посилання на окремий запис `0 @O1@ OBJE` (так зберігає Gramps).
+ * Людина бачить документ, коли посилається на це джерело. До самої людини PDF не чіпляємо:
+ * її `1 OBJE` – це фото.
+ */
+export interface DocumentInfo {
+  /** Шлях усередині media/ (docs/справа.pdf). */
+  file: string;
+  /** Назва документа, а без неї – назва джерела. */
+  title: string;
 }
 
 /** Запис про людину зі стандартних тегів GEDCOM: професія, проживання, освіта тощо (для друку). */
@@ -30,6 +45,8 @@ export interface PersonExtras {
   marriedNames: string[];
   /** Джерела, на які посилається людина чи її події. */
   sources: SourceInfo[];
+  /** Документи PDF цих джерел, у тому самому порядку; без повторів. */
+  documents: DocumentInfo[];
   /** Тип зв'язку з батьками, якщо він не «birth»: famId → adopted | foster | … (FAMC + PEDI). */
   pedigree: Record<string, string>;
   /** Дати народження й смерті так, як вони записані у файлі (для форми дат). */
@@ -48,6 +65,12 @@ const ARCHIVES = /^https?:\/\/(web\.archive\.org|archive\.(org|today|ph|is|li|md
 export function readExtras(text: string): Map<string, PersonExtras> {
   const titles = new Map<string, string>();
   const links = new Map<string, SourceLink[]>();
+  type Media = { file?: string; form?: string; title?: string };
+  /** Файли, прикріплені до джерел: прямо (`1 OBJE` + FILE) чи посиланням `1 OBJE @O1@`. */
+  const sourceMedia = new Map<string, (Media | string)[]>();
+  const mediaRecords = new Map<string, Media>();
+  let media: Media | undefined; // OBJE, під яким ми зараз (у джерелі – рівень 1, окремий запис – рівень 0)
+  let mediaLevel = 0;
   type Raw = {
     married: string[]; sourceIds: string[]; pedigree: Record<string, string>;
     dates: { BIRT?: string; DEAT?: string }; died: boolean; facts: Fact[];
@@ -66,11 +89,23 @@ export function readExtras(text: string): Map<string, PersonExtras> {
     if (!m) continue;
     const level = Number(m[1]), xref = m[2], tag = m[3].toUpperCase(), value = (m[4] ?? '').trim();
     if (level === 0) {
-      indi = undefined; source = undefined; name = undefined; famc = undefined; fact = undefined;
+      indi = undefined; source = undefined; name = undefined; famc = undefined; fact = undefined; media = undefined;
       if (tag === 'INDI' && xref) people.set(xref.slice(1, -1), (indi = { married: [], sourceIds: [], pedigree: {}, dates: {}, died: false, facts: [] }));
       if (tag === 'SOUR' && xref) source = xref;
+      if (tag === 'OBJE' && xref) { mediaRecords.set(xref, (media = {})); mediaLevel = 0; }
       continue;
     }
+    if (media && level <= mediaLevel) media = undefined;
+    if (source && level === 1 && tag === 'OBJE') {
+      const list = sourceMedia.get(source) ?? [];
+      if (/^@[^@]+@$/.test(value)) list.push(value);
+      else { list.push((media = {})); mediaLevel = 1; }
+      sourceMedia.set(source, list);
+    }
+    // FILE – одразу під OBJE; FORM і TITL – під FILE (5.5.1) чи під OBJE (5.5).
+    if (media && level === mediaLevel + 1 && tag === 'FILE' && !media.file) media.file = value;
+    if (media && level > mediaLevel && level <= mediaLevel + 2 && tag === 'FORM' && !media.form) media.form = value;
+    if (media && level > mediaLevel && level <= mediaLevel + 2 && tag === 'TITL' && !media.title) media.title = value;
     if (source && level === 1 && tag === 'TITL') titles.set(source, value);
     // Адреси шукаємо в NOTE/WWW джерела, разом із продовженнями (CONT – новий рядок; CONC – той самий рядок, і
     // переносу всередині адреси не розпізнаємо, тож адреса має бути в одному рядку).
@@ -107,14 +142,27 @@ export function readExtras(text: string): Map<string, PersonExtras> {
     if (tag === 'SOUR' && /^@[^@]+@$/.test(value)) indi.sourceIds.push(value);
   }
 
+  /** PDF джерела: лише файли всередині media/ (зовнішніх адрес сайт не відкриває). */
+  const documentsOf = (s: string): DocumentInfo[] => (sourceMedia.get(s) ?? []).flatMap(m => {
+    const obj = typeof m === 'string' ? mediaRecords.get(m) : m;
+    const file = obj?.file && mediaPath(obj.file);
+    if (!obj || !file || !(/^pdf$/i.test(obj.form?.trim() ?? '') || /\.pdf$/i.test(file))) return [];
+    const title = obj.title?.trim() || titles.get(s) || file.split('/').pop()!;
+    return [{ file, title }];
+  });
+
   const result = new Map<string, PersonExtras>();
   for (const [id, p] of people) {
+    const sourceIds = [...new Set(p.sourceIds)];
+    const documents = new Map<string, DocumentInfo>();
+    for (const d of sourceIds.flatMap(documentsOf)) if (!documents.has(d.file)) documents.set(d.file, d);
     result.set(id, {
       marriedNames: [...new Set(p.married.filter(Boolean))],
-      sources: [...new Set(p.sourceIds)].flatMap(s => {
+      sources: sourceIds.flatMap(s => {
         const title = titles.get(s);
         return title ? [{ title, links: links.get(s) ?? [] }] : [];
       }),
+      documents: [...documents.values()],
       pedigree: p.pedigree,
       dates: p.dates,
       died: p.died,

@@ -32,6 +32,12 @@ describe('routeOf', () => {
     expect(route('/media/I4.jpg', 'cors', 'GET', 'https://other.example')).toBe('pass');
     expect(route('/mediaX/I4.jpg')).toBe('pass');
   });
+
+  it('never keeps PDF documents on the phone: they are large and come in parts', () => {
+    expect(route('/media/docs/%D0%A1%D0%BF%D1%80%D0%B0%D0%B2%D0%B0.pdf')).toBe('pass');
+    expect(route('/media/docs/sprava.PDF', 'navigate')).toBe('pass');
+    expect(route('/media/docs/sprava.jpg')).toBe('family');
+  });
 });
 
 describe('familyKey', () => {
@@ -62,5 +68,9 @@ describe('appFileList', () => {
   it('lists build files from the root, without source maps, the worker itself or the demo family', () => {
     expect(appFileList(['index.html', 'assets\\index-abc.js', 'assets/index-abc.js.map', 'sw.js', 'family-demo.ged', 'icon-192.png']))
       .toEqual(['/assets/index-abc.js', '/icon-192.png', '/index.html']);
+  });
+  it('leaves out the PDF viewer: it is large and only needed online', () => {
+    expect(appFileList(['index.html', 'assets/pdf-Dih.js', 'assets/pdf.worker.min-B5Y.mjs', 'assets/pdf.worker.min-B7U.js', 'assets/index-abc.js']))
+      .toEqual(['/assets/index-abc.js', '/index.html']);
   });
 });

@@ -34,11 +34,16 @@ export function routeOf(method: string, url: URL, origin: string, mode: string, 
   if (url.origin !== origin) return 'pass';
   if (method === 'POST' && url.pathname === '/auth/login') return 'login';
   if (method !== 'GET') return 'pass';
+  // Документи (архівні справи) – великі й беруться частинами (Range): лише мережа, на телефоні не зберігаємо.
+  if (isDocument(url.pathname)) return 'pass';
   if (url.pathname === '/auth/me' || url.pathname === '/family.ged' || url.pathname.startsWith('/media/')) return 'family';
   if (mode === 'navigate') return 'page';
   if (appFiles.has(url.pathname)) return 'app';
   return 'pass';
 }
+
+/** Документ PDF у media/: його service worker не зберігає. */
+export const isDocument = (path: string) => path.startsWith('/media/') && /\.pdf$/i.test(path);
 
 /** Ключ у кеші родини: лише шлях. Фото після заміни мають ?v=…, але збережена копія – одна. */
 export const familyKey = (url: URL) => url.pathname;
@@ -54,12 +59,16 @@ export function decide(path: string, status: number, account?: boolean): 'keep' 
   return status === 200 ? 'keep' : 'ignore';
 }
 
-/** Список файлів сайту для кешу: шляхи від кореня, без карт коду й без демородини (вона потрібна лише без сервера). */
+/**
+ * Список файлів сайту для кешу: шляхи від кореня, без карт коду й без демородини (вона потрібна лише без сервера).
+ * Без переглядача PDF (assets/pdf…, ~1,8 МБ): документи без інтернету однаково не відкриваються,
+ * тож телефон не качає його заздалегідь – лише коли людина відкриє документ.
+ */
 export function appFileList(names: Iterable<string>): string[] {
   const out = new Set<string>();
   for (const name of names) {
     const path = '/' + name.replace(/\\/g, '/').replace(/^\/+/, '');
-    if (path.endsWith('.map') || path === '/sw.js' || path === '/family-demo.ged') continue;
+    if (path.endsWith('.map') || path === '/sw.js' || path === '/family-demo.ged' || path.startsWith('/assets/pdf')) continue;
     out.add(path);
   }
   return [...out].sort();

@@ -6,12 +6,15 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { mediaPath } from './photo.ts';
 
-/** Які файли фото згадано в родоводі (поля FILE), без повторів; зовнішні адреси пропускаємо. */
+/**
+ * Які файли фото згадано в родоводі (поля FILE), без повторів; зовнішні адреси пропускаємо.
+ * Документи PDF (архівні справи джерел) – не фото: вони великі, тож ні в архів, ні в копію на телефоні не йдуть.
+ */
 export function mediaFiles(ged: string): string[] {
   const out = new Set<string>();
-  for (const m of ged.matchAll(/^\s*\d+\s+FILE\s+(.+?)\s*$/gm)) {
+  for (const m of ged.matchAll(/^\s*\d+\s+FILE\s+(.+?)\s*$(?:\r?\n\s*\d+\s+FORM\s+(\S+))?/gm)) {
     const path = mediaPath(m[1]);
-    if (path) out.add(path);
+    if (path && !/\.pdf$/i.test(path) && !/^pdf$/i.test(m[2] ?? '')) out.add(path);
   }
   return [...out];
 }

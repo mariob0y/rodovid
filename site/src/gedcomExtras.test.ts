@@ -16,7 +16,7 @@ describe('readExtras', () => {
       '1 BIRT', '2 SOUR @S9@', '0 @S9@ SOUR', '1 TITL Метрична книга', '0 TRLR',
     ].join('\r\n');
     expect(readExtras(ged).get('I1')).toEqual({
-      marriedNames: ['Шевченко'], sources: [{ title: 'Метрична книга', links: [] }], pedigree: {},
+      marriedNames: ['Шевченко'], sources: [{ title: 'Метрична книга', links: [] }], documents: [], pedigree: {},
       dates: { BIRT: '' }, died: false, facts: [],
     });
   });
@@ -40,6 +40,34 @@ describe('readExtras', () => {
         { url: 'https://example.net/ne-z-pershoho-riadka', archive: false },
       ],
     }]);
+  });
+  it('документи PDF з джерел: прямо в джерелі й окремим записом OBJE, без повторів і чужих адрес', () => {
+    const ged = [
+      '0 @I1@ INDI', '1 NAME Іван /Вигаданий/', '1 OBJE', '2 FILE I1.jpg', '3 FORM jpg',
+      '1 SOUR @S2@', '1 BIRT', '2 SOUR @S1@', '1 SOUR @S1@', '1 SOUR @S3@',
+      '0 @I2@ INDI', '1 NAME Ганна /Вигадана/', '1 SOUR @S1@',
+      '0 @S1@ SOUR', '1 TITL Особова справа Івана Вигаданого', '2 CONT (продовження назви не чіпаємо)',
+      '1 OBJE', '2 FILE docs/sprava.pdf', '3 FORM pdf', '3 TITL Справа, 16 аркушів',
+      '1 OBJE', '2 FILE media/docs/obkladynka.PDF',
+      '1 OBJE', '2 FILE docs/foto.jpg', '3 FORM jpg',
+      '1 OBJE', '2 FILE https://example.org/zovnishnia.pdf', '3 FORM pdf',
+      '1 OBJE', '2 FILE ../poza-mezhamy.pdf', '3 FORM pdf',
+      '1 NOTE Без адрес.',
+      '0 @S2@ SOUR', '1 TITL Метрична книга', '1 OBJE @O1@', '1 OBJE @O2@',
+      '0 @S3@ SOUR', '1 TITL Ще одна копія', '1 OBJE', '2 FILE docs/sprava.pdf', '2 FORM PDF',
+      '0 @O1@ OBJE', '1 FILE C:\\Gramps\\metryka.pdf', '2 FORM pdf', '2 TITL Метрика 1890 р.',
+      '0 @O2@ OBJE', '1 FILE docs/bez-nazvy', '2 FORM pdf',
+      '0 TRLR',
+    ].join('\n');
+    const e = readExtras(ged);
+    expect(e.get('I1')?.documents).toEqual([
+      { file: 'metryka.pdf', title: 'Метрика 1890 р.' },
+      { file: 'docs/bez-nazvy', title: 'Метрична книга' },
+      { file: 'docs/sprava.pdf', title: 'Справа, 16 аркушів' },
+      { file: 'docs/obkladynka.PDF', title: 'Особова справа Івана Вигаданого' },
+    ]);
+    expect(e.get('I2')?.documents.map(d => d.file)).toEqual(['docs/sprava.pdf', 'docs/obkladynka.PDF']);
+    expect(e.get('I1')?.sources.map(s => s.title)).toEqual(['Метрична книга', 'Особова справа Івана Вигаданого', 'Ще одна копія']);
   });
   it('дати народження й смерті як у файлі: перша подія, і смерть без дати', () => {
     const ged = [

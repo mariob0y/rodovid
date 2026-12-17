@@ -189,6 +189,7 @@ h1 { font-size: 22px; margin: 0; }
 .sex-f { --accent: var(--f-accent); --tint: var(--f-tint); --figure: var(--f-figure); }
 .sex-u { --accent: var(--u-accent); --tint: var(--u-tint); --figure: var(--u-figure); }
 .card-accent { fill: var(--accent); }
+.card-clip path { fill: none; stroke: var(--relation); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .avatar-bg { fill: var(--tint); }
 .avatar-figure { fill: var(--figure); }
 .avatar-ring { fill: none; stroke: var(--accent); stroke-opacity: .35; }
@@ -424,4 +425,45 @@ h1 { font-size: 22px; margin: 0; }
 .menu-center {
   display: inline-block; margin: 3px 4px 1px 0; padding: 1px 9px; border-radius: 999px;
   background: var(--center); color: var(--center-text); font-size: 13px; font-weight: 750; line-height: 1.5; vertical-align: 1px;
+}
+
+/* Документи (PDF справ) у картці людини */
+.panel-documents { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.panel-documents li { display: grid; }
+.doc-open {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 6px 8px;
+  border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+}
+.doc-open:hover:not(:disabled) { background: var(--btn-hover); }
+.doc-open:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.doc-open:disabled { color: var(--text-muted); cursor: default; }
+.doc-icon { flex: none; color: var(--relation); }
+
+/* Переглядач документа: на весь екран, панель згори, сторінки одна під одною */
+.doc-viewer {
+  width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; margin: 0; padding: 0; border: 0;
+  box-sizing: border-box; background: var(--bg); color: var(--text); font-size: 16px;
+}
+.doc-viewer[open] { display: flex; flex-direction: column; }
+.doc-viewer::backdrop { background: var(--bg); }
+.doc-bar {
+  flex: none; display: grid; grid-template-columns: 1fr auto auto; grid-template-areas: 'title tools close';
+  align-items: center; gap: 8px 16px; padding: 8px 12px;
+  background: var(--header-bg); border-bottom: 1px solid var(--card-stroke); box-shadow: 0 2px 8px var(--card-shadow);
+}
+.doc-title { grid-area: title; margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.doc-tools { grid-area: tools; display: flex; align-items: center; gap: 8px; }
+.doc-close { grid-area: close; padding: 0; font-size: 26px; line-height: 1; }
+.doc-zoom { padding: 0; font-size: 26px; line-height: 1; }
+.doc-page-no { min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-soft); }
+.doc-download { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.doc-pages { flex: 1; min-height: 0; overflow: auto; box-sizing: border-box; }
+.doc-page {
+  margin: 0 auto 12px; background: #fff; box-shadow: 0 1px 6px var(--card-shadow); outline: 1px solid var(--card-stroke);
+}
+.doc-page canvas { display: block; width: 100%; height: 100%; }
+.doc-message { margin: 24px auto; max-width: 32em; text-align: center; color: var(--text-muted); }
+@media (max-width: 600px) {
+  .doc-bar { grid-template-columns: 1fr auto; grid-template-areas: 'title close' 'tools tools'; padding: 6px 8px; }
+  .doc-download { margin-left: auto; }
 }

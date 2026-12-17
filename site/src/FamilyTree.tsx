@@ -35,7 +35,7 @@ const ARC_FROM = 30;
  * Дерево навколо людини focusId. Клік на картку лише вибирає людину (onSelect);
  * хто стоїть у центрі, вирішує батьківський компонент.
  */
-export function FamilyTree({ model, focusId, centerId = focusId, selectedId, marked, path, chainOnly, onSelect, onFocus, homeKey = 0 }: {
+export function FamilyTree({ model, focusId, centerId = focusId, selectedId, marked, path, chainOnly, withDocuments, onSelect, onFocus, homeKey = 0 }: {
   model: Model; focusId: string; selectedId?: string;
   /** Людина в центрі дерева, яку позначаємо завжди («Ближче» ставить у середину схеми іншу). */
   centerId?: string;
@@ -45,6 +45,8 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
   path?: string[];
   /** Показати лише ланцюжок path, стисло (layoutChain), а не все дерево навколо focusId. */
   chainOnly?: boolean;
+  /** У кого є документи (PDF справ): на картці – скріпка. */
+  withDocuments?: ReadonlySet<string>;
   onSelect: (id: string) => void;
   /** Вибрана людина не потрапила в поточну схему: поставити її в центр. */
   onFocus: (id: string) => void;
@@ -286,7 +288,7 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
             <Card key={c.key} person={people.get(c.id)!} x={X(c.x)} y={Y(c.y)}
               active={marked ? marked.includes(c.id) : c.id === (selectedId ?? focusId)}
               inPath={!!chain || !!path?.includes(c.id)} duplicate={c.duplicate} onSelect={onSelect}
-              center={c.id === centerId && !c.duplicate}
+              center={c.id === centerId && !c.duplicate} documents={!!withDocuments?.has(c.id)}
               more={c.duplicate || c.id === focusId ? undefined : hidden.get(c.id)} onFocus={onFocus} />
           ))}
         </g>
@@ -301,8 +303,10 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
   );
 }
 
-function Card({ person: i, x, y, active, inPath, duplicate, center, onSelect, more, onFocus }: {
+function Card({ person: i, x, y, active, inPath, duplicate, center, documents, onSelect, more, onFocus }: {
   person: Person; x: number; y: number; active: boolean; inPath: boolean; duplicate: boolean; center: boolean;
+  /** Є документи: скріпка в лівому верхньому куті. */
+  documents: boolean;
   onSelect: (id: string) => void;
   /** Родичі, яких немає на схемі: позначка «+N», натиск ставить людину в центр. */
   more?: { count: number; text: string }; onFocus: (id: string) => void;
@@ -315,7 +319,7 @@ function Card({ person: i, x, y, active, inPath, duplicate, center, onSelect, mo
   const cx = SLOT_W / 2, left = (SLOT_W - CARD_W) / 2, ay = 14 + AVATAR_R;
   const clip = `avatar-${i.id}-${Math.round(x)}-${Math.round(y)}`;
   const label = [given, patronymic, i.lastName, years].filter(Boolean).join(' ') + (center ? `. ${t.inCenter}` : '')
-    + (more ? t.notShownMore(more.count, more.text) : '');
+    + (documents ? `. ${t.hasDocuments}` : '') + (more ? t.notShownMore(more.count, more.text) : '');
   const moreW = more && more.count > 9 ? 44 : 36, moreX = left + CARD_W - moreW / 2 - 6;
 
   return (
@@ -346,6 +350,13 @@ function Card({ person: i, x, y, active, inPath, duplicate, center, onSelect, mo
       <text className="card-patronymic" x={cx} y={ay + AVATAR_R + 39}>{patronymic}</text>
       <text className="card-surname" x={cx} y={ay + AVATAR_R + 57}>{i.lastName}</text>
       <text className="card-years" x={cx} y={ay + AVATAR_R + 77}>{years}</text>
+      {documents && (
+        // Скріпка: у картці людини є розділ «Документи».
+        <g className="card-clip" aria-hidden="true" transform={`translate(${left + 10}, 10) scale(0.9)`}>
+          <title>{t.hasDocuments}</title>
+          <path d="M16.5 6.5 8.9 14.1a2.4 2.4 0 0 0 3.4 3.4l8-8a4.3 4.3 0 0 0-6.1-6.1l-8.3 8.3a6.2 6.2 0 0 0 8.8 8.8L21 14.2" />
+        </g>
+      )}
       {center && (
         <g aria-hidden="true">
           <rect className="card-center-bg" x={cx - 42} y={-12} width={84} height={24} rx={12} />

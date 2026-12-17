@@ -3,7 +3,7 @@
  * (vite.config.ts) і робочого сервера (server.ts), тож поводяться вони однаково.
  *
  * Справжня родина лежить у dataDir (поза git):
- * /family.ged – dataDir/family.ged, /media/… – фото з dataDir/media/,
+ * /family.ged – dataDir/family.ged, /media/… – фото й документи PDF (архівні справи) з dataDir/media/,
  * PUT /local/photo/<id> – нове фото людини (форма в картці людини),
  * PUT /local/dates/<id> – дати народження й смерті ({"BIRT": "9 SEP 2023", "DEAT": ""}).
  * Усе це – лише після входу (auth.ts): без входу сервер не віддає ні імені, ні фото,
@@ -11,7 +11,8 @@
  * хто увійшов: GET /auth/me. Акаунти – dataDir/users.json (npm run user), сеанси – dataDir/sessions.json.
  * Чистий Node без залежностей: робочий сервер запускається просто `node server.ts`.
  */
-import { copyFile, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { copyFile, mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { TLSSocket } from 'node:tls'
@@ -25,6 +26,27 @@ import {
 const IMAGE_TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
   '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif',
+}
+const DOCUMENT_TYPES: Record<string, string> = { '.pdf': 'application/pdf' }
+
+/**
+ * Частина файлу з заголовка Range (`bytes=0-1023`, `bytes=1024-`, `bytes=-500`).
+ * null – віддати весь файл (Range немає або кілька частин, яких ми не віддаємо); 'bad' – такої частини немає (416).
+ */
+export function byteRange(header: string | undefined, size: number): { start: number; end: number } | null | 'bad' {
+  if (!header) return null
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  if (!m) return null
+  if (!m[1] && !m[2]) return 'bad'
+  let start: number, end: number
+  if (!m[1]) {
+    start = Math.max(0, size - Number(m[2]))
+    end = size - 1
+  } else {
+    start = Number(m[1])
+    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
+  }
+  return start > end || start >= size ? 'bad' : { start, end }
 }
 
 export interface FamilyServerOptions {
@@ -257,19 +279,67 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
       res.statusCode = 401
       return res.end()
     }
+    let path: string, type: string | undefined, document: boolean
     try {
-      const path = resolve(mediaDir, '.' + decodeURIComponent(rest))
-      const type = IMAGE_TYPES[extname(path).toLowerCase()]
+      path = resolve(mediaDir, '.' + decodeURIComponent(rest))
+      const ext = extname(path).toLowerCase()
+      type = IMAGE_TYPES[ext] ?? DOCUMENT_TYPES[ext]
+      document = !!DOCUMENT_TYPES[ext]
       const rel = relative(mediaDir, path)
-      if (!type || !rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error('not an image in data/media')
-      const bytes = await readFile(path)
-      res.setHeader('Content-Type', type)
-      res.setHeader('Cache-Control', 'no-store')
-      res.end(bytes)
+      if (!type || !rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error('not an image or document in data/media')
     } catch {
       res.statusCode = 404
-      res.end()
+      return res.end()
     }
+    if (!document) {
+      try {
+        const bytes = await readFile(path)
+        res.setHeader('Content-Type', type)
+        res.setHeader('Cache-Control', 'no-store')
+        res.end(bytes)
+      } catch {
+        res.statusCode = 404
+        res.end()
+      }
+      return
+    }
+    // Документ – частинами (Range): переглядач бере лише ті сторінки, які людина гортає,
+    // а з диска читаємо потоком, не тримаючи всю справу в пам'яті.
+    let size: number
+    try {
+      const info = await stat(path)
+      if (!info.isFile()) throw new Error('not a file')
+      size = info.size
+    } catch {
+      res.statusCode = 404
+      return res.end()
+    }
+    const range = byteRange(typeof req.headers.range === 'string' ? req.headers.range : undefined, size)
+    res.setHeader('Accept-Ranges', 'bytes')
+    res.setHeader('Cache-Control', 'no-store')
+    if (range === 'bad') {
+      res.statusCode = 416
+      res.setHeader('Content-Range', `bytes */${size}`)
+      return res.end()
+    }
+    const { start, end } = range ?? { start: 0, end: size - 1 }
+    res.statusCode = range ? 206 : 200
+    res.setHeader('Content-Type', type)
+    res.setHeader('Content-Length', size ? end - start + 1 : 0)
+    if (range) res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`)
+    // Завантажений файл зветься так само, як на сервері.
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(path.split(/[\\/]/).pop()!)}`)
+    if (req.method === 'HEAD' || !size) return res.end()
+    await new Promise<void>(done => {
+      const stream = createReadStream(path, { start, end })
+      stream.on('error', e => {
+        console.error('[rodovid] документ:', e)
+        res.destroy()
+        done()
+      })
+      res.on('close', () => { stream.destroy(); done() })
+      stream.pipe(res)
+    })
   }
 
   const handle: Handler = async (req, res, next) => {

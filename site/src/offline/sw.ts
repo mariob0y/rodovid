@@ -6,7 +6,7 @@
  * Зміни на сервері (фото, дати) сюди не потрапляють: вони йдуть лише через мережу й лише від адміна.
  */
 import {
-  APP_CACHE_PREFIX, decide, FAMILY_CACHE, familyKey, NETWORK_WAIT_MS, OFFLINE_HEADER, routeOf, SAVED_HEADER,
+  APP_CACHE_PREFIX, decide, FAMILY_CACHE, familyKey, isDocument, NETWORK_WAIT_MS, OFFLINE_HEADER, routeOf, SAVED_HEADER,
 } from './cacheRules';
 
 // Типи середовища service worker. У tsconfig сайту бібліотека DOM, тож потрібне описуємо тут.
@@ -128,7 +128,7 @@ async function keepPhotos(urls: string[]) {
   const cache = await caches.open(FAMILY_CACHE);
   for (const u of urls) {
     const url = new URL(u, sw.location.origin);
-    if (url.origin !== sw.location.origin || !url.pathname.startsWith('/media/')) continue;
+    if (url.origin !== sw.location.origin || !url.pathname.startsWith('/media/') || isDocument(url.pathname)) continue;
     const key = familyKey(url);
     if (await cache.match(key)) continue;
     try { await remember(key, await fetch(url, { credentials: 'same-origin' })); } catch { return; } // немає мережі – наступного разу

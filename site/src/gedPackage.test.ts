@@ -16,6 +16,15 @@ describe('mediaFiles', () => {
   it('lists local photos once, without media/ and external links', () => {
     expect(mediaFiles(GED)).toEqual(['I1.jpg', 'Бондар/I2.jpg']);
   });
+  it('skips PDF documents of sources, by extension or by FORM, also with CRLF', () => {
+    const ged = [
+      '0 @S1@ SOUR', '1 TITL Справа', '1 OBJE', '2 FILE docs/sprava.pdf', '3 FORM pdf',
+      '1 OBJE', '2 FILE docs/bez-rozshyrennia', '3 FORM PDF', '1 OBJE', '2 FILE docs/obkladynka.PDF',
+      '0 @O1@ OBJE', '1 FILE docs/foto.jpg', '2 FORM jpg',
+    ];
+    expect(mediaFiles(ged.join('\n'))).toEqual(['docs/foto.jpg']);
+    expect(mediaFiles(ged.join('\r\n'))).toEqual(['docs/foto.jpg']);
+  });
 });
 
 describe('packGedcom / unpackGedcom', () => {
