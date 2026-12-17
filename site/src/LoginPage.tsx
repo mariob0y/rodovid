@@ -36,11 +36,13 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (account: Account) => vo
         <label className="login-field">
           <span>{t.loginName}</span>
           <input ref={nameInput} name="username" autoComplete="username" spellCheck={false} required
+            autoCapitalize="none" autoCorrect="off"
             value={name} onChange={e => setName(e.target.value)} />
         </label>
         <label className="login-field">
           <span>{t.loginPassword}</span>
           <input name="password" type={show ? 'text' : 'password'} autoComplete="current-password" required
+            autoCapitalize="none" autoCorrect="off" spellCheck={false}
             value={password} onChange={e => setPassword(e.target.value)} />
         </label>
         <label className="login-show">
