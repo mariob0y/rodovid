@@ -11,6 +11,7 @@ type Sex = string | undefined;
 const uk = {
   appTitle: 'Родовід',
   search: 'Пошук',
+  home: 'Додому: на початок дерева',
   menu: 'Меню',
   openGedcom: 'Завантажити GEDCOM або .zip з фото',
   exportGedcom: 'Експортувати GEDCOM',
@@ -143,6 +144,7 @@ export type Text = typeof uk;
 const en: Text = {
   appTitle: 'Family Tree',
   search: 'Search',
+  home: 'Home: back to the start of the tree',
   menu: 'Menu',
   openGedcom: 'Open GEDCOM or .zip with photos',
   exportGedcom: 'Export GEDCOM',

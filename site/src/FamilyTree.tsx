@@ -35,7 +35,7 @@ const ARC_FROM = 30;
  * Дерево навколо людини focusId. Клік на картку лише вибирає людину (onSelect);
  * хто стоїть у центрі, вирішує батьківський компонент.
  */
-export function FamilyTree({ model, focusId, centerId = focusId, selectedId, marked, path, chainOnly, onSelect, onFocus }: {
+export function FamilyTree({ model, focusId, centerId = focusId, selectedId, marked, path, chainOnly, onSelect, onFocus, homeKey = 0 }: {
   model: Model; focusId: string; selectedId?: string;
   /** Людина в центрі дерева, яку позначаємо завжди («Ближче» ставить у середину схеми іншу). */
   centerId?: string;
@@ -48,6 +48,8 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
   onSelect: (id: string) => void;
   /** Вибрана людина не потрапила в поточну схему: поставити її в центр. */
   onFocus: (id: string) => void;
+  /** Змінився – кнопка «додому»: показати дерево так, як одразу після відкриття файлу. */
+  homeKey?: number;
 }) {
   const lang = useLang(), t = useText();
   const people = useMemo(() => new Map(model.indis.map(i => [i.id, i])), [model]);
@@ -177,8 +179,16 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
     go(fit.k >= 0.7 ? fit : centerTransform(), 0);
   }, [model]);
 
-  // Новий центр: картки пливуть самі, камера лише повертається до точки (0, 0), якщо її відсунули.
+  // «Додому»: як для нового файлу, але плавно. Центр уже враховано тут, тож наступний ефект його пропускає.
   const lastFocus = useRef(focusId);
+  useEffect(() => {
+    if (!homeKey) return;
+    lastFocus.current = focusId;
+    const fit = fitTransform();
+    go(fit.k >= 0.7 ? fit : centerTransform());
+  }, [homeKey]);
+
+  // Новий центр: картки пливуть самі, камера лише повертається до точки (0, 0), якщо її відсунули.
   useEffect(() => {
     if (lastFocus.current === focusId) return;
     lastFocus.current = focusId;

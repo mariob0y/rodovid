@@ -87,11 +87,11 @@ h1 { font-size: 22px; margin: 0; }
 .round-button:hover { background: var(--btn-hover); }
 .round-button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .header-actions { order: 2; margin-left: auto; display: flex; gap: 8px; }
-.search-open, .theme-toggle, .menu-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.icon-button, .theme-toggle, .menu-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 
 /* Меню ліворуч: завантажити й експортувати GEDCOM */
 .app-menu { position: relative; }
-.menu-toggle { padding: 0; }
+.menu-toggle, .icon-button { padding: 0; }
 .menu-toggle[aria-expanded='true'] { background: var(--btn-hover); }
 .app-menu-list {
   position: absolute; top: calc(100% + 8px); left: 0; z-index: 10; display: grid; gap: 4px;
@@ -121,8 +121,8 @@ h1 { font-size: 22px; margin: 0; }
   .lang-full { display: none; }
   .lang-short { display: inline; }
 }
-.theme-toggle svg, .search-open svg, .menu-toggle svg, .menu-item svg { flex: none; }
-.theme-toggle svg, .search-open svg, .menu-toggle svg, .menu-item svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.theme-toggle svg, .icon-button svg, .menu-toggle svg, .menu-item svg { flex: none; }
+.theme-toggle svg, .icon-button svg, .menu-toggle svg, .menu-item svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
 /* Вікно «Знайти людину» */
 .search-dialog {

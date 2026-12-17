@@ -43,6 +43,10 @@ export default function App() {
    */
   const [source, setSource] = useState<{ text: string; name: string; media?: Map<string, Uint8Array> } | null>(null);
   const [focusId, setFocusId] = useState('I7');
+  /** Хто був у центрі одразу після відкриття файлу: до нього повертає кнопка «додому». */
+  const [homeId, setHomeId] = useState('I7');
+  /** Лічильник натискань «додому»: дерево показує себе так, як після відкриття. */
+  const [homeKey, setHomeKey] = useState(0);
   /** Людина, чия картка відкрита; null – панель закрита. */
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Відкрите вікно «Знайти людину». */
@@ -140,7 +144,18 @@ export default function App() {
     setExtras(readExtras(text));
     setSelectedId(null);
     closeKin();
-    setFocusId(focus && m.indis.some(i => i.id === focus) ? focus : m.indis[0].id);
+    const start = focus && m.indis.some(i => i.id === focus) ? focus : m.indis[0].id;
+    setHomeId(start);
+    setFocusId(start);
+  };
+  /** «Додому»: як після оновлення сторінки – стартова людина в центрі, картки й ланцюжки закриті. */
+  const goHome = () => {
+    if (!model) return;
+    const has = (id?: string) => !!id && model.indis.some(i => i.id === id);
+    setSelectedId(null);
+    closeKin();
+    setFocusId(has(homeId) ? homeId : has(DEFAULT_FOCUS) ? DEFAULT_FOCUS! : model.indis[0].id);
+    setHomeKey(k => k + 1);
   };
   /** Свій файл: .ged або .zip з родоводом і фото. Лише для перегляду; читається в браузері й нікуди не надсилається. */
   const openFile = async (f: File) => {
@@ -334,8 +349,15 @@ export default function App() {
           onLogout={auth.kind === 'signedIn' ? () => { void logout(); } : undefined} />}
         <div className="header-actions">
           {model && (
-            <button type="button" className="round-button search-open" onClick={() => setSearching(true)}>
-              <SearchIcon />{t.search}
+            <button type="button" className="round-button icon-button" onClick={goHome}
+              aria-label={t.home} title={t.home}>
+              <HomeIcon />
+            </button>
+          )}
+          {model && (
+            <button type="button" className="round-button icon-button" onClick={() => setSearching(true)}
+              aria-label={t.search} title={t.search}>
+              <SearchIcon />
             </button>
           )}
           {/* Назва іншої мови – тією мовою: її впізнає той, кому вона потрібна. */}
@@ -374,7 +396,7 @@ export default function App() {
               marked={kin ? [kin.from, kin.to].filter((id): id is string => !!id) : undefined}
               path={path ?? undefined} chainOnly={pathView === 'chain'}
               onSelect={id => (kin ? id !== kin.from && setKinTo(id) : setSelectedId(id))}
-              onFocus={setFocusId} />
+              onFocus={setFocusId} homeKey={homeKey} />
             {path && (
               <div className="path-bar" role="group" aria-label={t.pathBar}>
                 {(['tree', 'near', 'chain'] as const).map(v => (
@@ -409,6 +431,15 @@ function SearchIcon() {
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="10.5" cy="10.5" r="6.5" />
       <path d="M15.5 15.5 21 21" />
+    </svg>
+  );
+}
+
+function HomeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3.5 11 12 4l8.5 7" strokeLinejoin="round" />
+      <path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5" strokeLinejoin="round" />
     </svg>
   );
 }
