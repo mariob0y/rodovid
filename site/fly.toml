@@ -1,0 +1,32 @@
+# Fly.io: сайт засинає без відвідувачів і прокидається з першим запитом (~1–3 с). Інструкція – DEPLOY.md.
+# Назву app дає fly launch (вона має бути унікальною на всьому Fly), регіон – найближчий до родини.
+app = "rodovid"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+# Людина в центрі після відкриття справжнього родоводу (ID з family.ged). Порожньо – перша людина у файлі.
+[build.args]
+  VITE_FAMILY_FOCUS = "I4"
+
+[env]
+  RODOVID_TRUST_PROXY = "1"
+  RODOVID_CLIENT_IP_HEADER = "Fly-Client-IP"
+
+# Диск для data/: family.ged, media/, users.json, sessions.json. Fly робить з нього щоденні знімки.
+[[mounts]]
+  source = "rodovid_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Засинання: без запитів машина зупиняється (платимо лише за диск), з першим запитом – запускається.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

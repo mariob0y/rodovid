@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "book": "node scripts/book.mjs",
-    "user": "node scripts/user.ts"
+    "user": "node scripts/user.ts",
+    "start": "node server.ts"
   },
   "dependencies": {
     "d3-flextree": "^2.1.2",

@@ -71,7 +71,21 @@ node scripts/user.ts remove "Olia"
 
 The file keeps a scrypt hash, not the password. A sign-in lasts 30 days in a cookie that page scripts cannot read. After 5 failed attempts for one name there is a pause of up to 15 minutes. The sign-in page does not reveal whether an account exists, or whether there are any accounts at all.
 
-Only an admin can change anything on the server. One general rule sits in front of every server address (`src/server/auth.ts`, `writeAccess`): any request other than reading, signing in and signing out is refused without the admin role, including addresses added later. The test `src/server/server.test.ts` checks this against the real dev server. The built site has no sign-in server and opens the demo or your own file, as before.
+Only an admin can change anything on the server. One general rule sits in front of every server address (`src/server/auth.ts`, `writeAccess`): any request other than reading, signing in and signing out is refused without the admin role, including addresses added later. The test `src/server/server.test.ts` checks this against both real servers, the dev one and the production one. The built site opened without a server has no sign-in and opens the demo or your own file, as before.
+
+### Production server
+
+For relatives the site runs not on the dev server but on `site/server.ts`: the built site plus everything the dev server does (sign-in, the family tree, photos, admin edits). It has no dependencies and only needs Node 22.18+:
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+Settings are environment variables: `RODOVID_DATA` (data folder, default `../data`), `PORT` and `HOST` (default `127.0.0.1:8080`), `RODOVID_TRUST_PROXY=1` when an HTTPS proxy (Caddy, Fly.io) sits in front, plus `RODOVID_CLIENT_IP_HEADER` (on Fly.io `Fly-Client-IP`): the visitor address for sign-in attempt limits and the HTTPS flag for the cookie then come from its headers. The server does not do HTTPS itself and must listen on `127.0.0.1` only. It adds security headers (strict CSP, no framing by other sites, `noindex`) and serves nothing outside `dist/`.
+
+How to run the site for the family on Fly.io (sleeps without visitors, image `site/Dockerfile`, settings `site/fly.toml`): step by step in [DEPLOY.md](DEPLOY.md) (Ukrainian).
 
 ## Commands
 
@@ -81,6 +95,7 @@ All from the `site/` folder:
 |---|---|
 | `npm ci` | install dependencies |
 | `npm run dev` | run the site locally |
+| `npm start` | production server for relatives (after `npm run build`) |
 | `npm test` | tests (Vitest) |
 | `npm run build` | type check and build into `site/dist` |
 | `npm run lint` | lint (oxlint) |
@@ -97,7 +112,7 @@ All from the `site/` folder:
 - `src/translit.ts` handles transliteration for the English version.
 - `src/print/descendants.ts` builds descendants for print: numbering, entry text, chart (pure functions); `src/print/printHtml.ts` prints through the browser.
 - `src/gedPackage.ts` packs the family tree and its photos into a `.zip` ([`fflate`](https://github.com/101arrowz/fflate)).
-- `vite.config.ts` is the dev server: it serves `data/`, accepts date and photo edits and checks sign-in. `src/server/auth.ts` holds passwords (scrypt), sessions, attempt limits and the access rule.
+- `src/server/family.ts` is everything the server does: it serves `data/`, accepts date and photo edits and checks sign-in. Both the dev server (`vite.config.ts`) and the production server (`server.ts`) use it. `src/server/auth.ts` holds passwords (scrypt), sessions, attempt limits and the access rule.
 
 ## Gramps Web (in progress)
 

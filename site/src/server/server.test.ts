@@ -1,84 +1,236 @@
 /**
- * Справжній dev-сервер (vite.config.ts) на вигаданій родині у тимчасовій папці:
+ * Обидва сервери – dev (vite.config.ts) і робочий (server.ts) – на вигаданій родині у тимчасовій папці:
  * хто що може зробити через HTTP, незалежно від того, які кнопки показує сторінка.
  */
-import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
-import { createServer as createHttpServer, type Server } from 'node:http'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer as createHttpServer, get, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createServer, type ViteDevServer } from 'vite'
+import { createServer } from 'vite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createSiteServer } from '../../server'
 import { hashPassword, writeUsers } from './auth'
 
 const site = fileURLToPath(new URL('../../', import.meta.url))
-let dir: string, vite: ViteDevServer, http: Server, base: string
-const cookies: Record<string, string> = {}
 
-beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'rodovid-server-'))
+/** Тимчасова папка даних: вигадана родина й два акаунти. */
+async function dataDir() {
+  const dir = await mkdtemp(join(tmpdir(), 'rodovid-server-'))
   await mkdir(join(dir, 'media'))
   await copyFile(join(site, 'public', 'family-demo.ged'), join(dir, 'family.ged'))
   await writeUsers(join(dir, 'users.json'), [
     { name: 'admin', role: 'admin', hash: await hashPassword('admin-test-pass') },
     { name: 'user', role: 'user', hash: await hashPassword('user-test-pass') },
   ])
+  return dir
+}
+
+const listen = async (server: Server) => {
+  await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok))
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+}
+
+interface Running { base: string; dir: string; close: () => Promise<void> }
+
+const login = async (base: string, name: string, password: string, headers: Record<string, string> = {}) =>
+  fetch(base + '/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Rodovid': 'login', ...headers },
+    body: JSON.stringify({ name, password }),
+  })
+
+/** Ті самі перевірки доступу для будь-якого з двох серверів. */
+function accessSuite(title: string, start: () => Promise<Running>) {
+  describe(title, () => {
+    let run: Running
+    const cookies: Record<string, string> = {}
+    beforeAll(async () => {
+      run = await start()
+      for (const [name, password] of [['admin', 'admin-test-pass'], ['user', 'user-test-pass']]) {
+        const r = await login(run.base, name, password)
+        expect(r.status).toBe(200)
+        cookies[name] = r.headers.get('set-cookie')!.split(';')[0]
+      }
+    }, 30_000)
+    afterAll(async () => {
+      await run?.close()
+      if (run) await rm(run.dir, { recursive: true, force: true })
+    })
+    const call = (method: string, path: string, who?: 'admin' | 'user', init: RequestInit = {}) =>
+      fetch(run.base + path, {
+        ...init, method,
+        headers: { ...(who ? { Cookie: cookies[who] } : {}), ...(init.headers as Record<string, string>) },
+      })
+
+    it('shows the family only after signing in', async () => {
+      expect((await call('GET', '/family.ged')).status).toBe(401)
+      expect((await call('GET', '/family.ged', 'user')).status).toBe(200)
+      expect((await call('GET', '/family.ged', 'admin')).status).toBe(200)
+      expect((await call('GET', '/media/I1.jpg')).status).toBe(401)
+    })
+
+    it('refuses every change from a user and from nobody, also on addresses that do not exist yet', async () => {
+      const dates = { headers: { 'Content-Type': 'application/json', 'X-Rodovid': 'dates' }, body: '{"BIRT":""}' }
+      const before = await readFile(join(run.dir, 'family.ged'), 'utf8')
+      for (const [method, path] of [
+        ['PUT', '/local/dates/I1'], ['PUT', '/local/photo/I1'], ['POST', '/local/dates/I1'],
+        ['DELETE', '/family.ged'], ['PATCH', '/local/new-feature'], ['POST', '/anything'], ['PUT', '/media/I1.jpg'],
+      ]) {
+        expect((await call(method, path, 'user', dates)).status, `${method} ${path} (user)`).toBe(403)
+        expect((await call(method, path, undefined, dates)).status, `${method} ${path} (nobody)`).toBe(401)
+      }
+      expect(await readFile(join(run.dir, 'family.ged'), 'utf8')).toBe(before)
+    })
+
+    it('lets the admin change dates', async () => {
+      const r = await call('PUT', '/local/dates/I1', 'admin', {
+        headers: { 'Content-Type': 'application/json', 'X-Rodovid': 'dates' }, body: '{}',
+      })
+      expect(r.status).toBe(200)
+    })
+
+    it('does not crash on a malformed address', async () => {
+      expect((await call('GET', '/media/%E0%A4%A', 'user')).status).toBe(404)
+      expect((await call('GET', '/family.ged', 'user')).status).toBe(200)
+    })
+  })
+}
+
+accessSuite('dev server access', async () => {
+  const dir = await dataDir()
   process.env.RODOVID_DATA = dir
-  vite = await createServer({
+  const vite = await createServer({
     root: site, configFile: join(site, 'vite.config.ts'), logLevel: 'silent',
     server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true, include: [] },
   })
-  http = createHttpServer(vite.middlewares)
-  await new Promise<void>(ok => http.listen(0, '127.0.0.1', ok))
-  base = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
-  for (const [name, password] of [['admin', 'admin-test-pass'], ['user', 'user-test-pass']]) {
-    const r = await fetch(base + '/auth/login', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Rodovid': 'login' },
-      body: JSON.stringify({ name, password }),
-    })
-    expect(r.status).toBe(200)
-    cookies[name] = r.headers.get('set-cookie')!.split(';')[0]
-  }
-}, 30_000)
-
-afterAll(async () => {
-  await new Promise(ok => http?.close(ok))
-  await vite?.close()
   delete process.env.RODOVID_DATA
-  if (dir) await rm(dir, { recursive: true, force: true })
+  const http = createHttpServer(vite.middlewares)
+  const base = await listen(http)
+  return { base, dir, close: async () => { await new Promise(ok => http.close(ok)); await vite.close() } }
 })
 
-const call = (method: string, path: string, who?: 'admin' | 'user', init: RequestInit = {}) =>
-  fetch(base + path, {
-    ...init, method,
-    headers: { ...(who ? { Cookie: cookies[who] } : {}), ...(init.headers as Record<string, string>) },
+/** Маленька «збірка» замість npm run build: сторінка, файл з assets/ і демородина. */
+async function fakeDist() {
+  const dist = await mkdtemp(join(tmpdir(), 'rodovid-dist-'))
+  await mkdir(join(dist, 'assets'))
+  await writeFile(join(dist, 'index.html'), '<!doctype html><title>Родовід</title>')
+  await writeFile(join(dist, 'assets', 'index-abc123.js'), 'console.log(1)')
+  await writeFile(join(dist, '.secret'), 'hidden')
+  return dist
+}
+
+async function startProd(trustProxy: boolean, clientIpHeader?: string): Promise<Running & { dist: string }> {
+  const dir = await dataDir()
+  const dist = await fakeDist()
+  const server = createSiteServer({ dataDir: dir, distDir: dist, trustProxy, clientIpHeader })
+  const base = await listen(server)
+  return {
+    base, dir, dist,
+    close: async () => { await new Promise(ok => server.close(ok)); await rm(dist, { recursive: true, force: true }) },
+  }
+}
+
+accessSuite('production server access', () => startProd(false))
+
+describe('production server', () => {
+  let run: Awaited<ReturnType<typeof startProd>>
+  beforeAll(async () => { run = await startProd(false) }, 30_000)
+  afterAll(async () => {
+    await run?.close()
+    if (run) await rm(run.dir, { recursive: true, force: true })
   })
 
-describe('dev server access', () => {
-  it('shows the family only after signing in', async () => {
-    expect((await call('GET', '/family.ged')).status).toBe(401)
-    expect((await call('GET', '/family.ged', 'user')).status).toBe(200)
-    expect((await call('GET', '/family.ged', 'admin')).status).toBe(200)
+  it('serves the built site with long caching only for hashed assets', async () => {
+    const page = await fetch(run.base + '/')
+    expect(page.status).toBe(200)
+    expect(page.headers.get('content-type')).toContain('text/html')
+    expect(page.headers.get('cache-control')).toBe('no-cache')
+    expect(await page.text()).toContain('Родовід')
+    const js = await fetch(run.base + '/assets/index-abc123.js')
+    expect(js.headers.get('content-type')).toContain('text/javascript')
+    expect(js.headers.get('cache-control')).toContain('immutable')
+    expect((await fetch(run.base + '/some/page')).status).toBe(200) // адреса без розширення – сторінка сайту
+    expect((await fetch(run.base + '/missing.js')).status).toBe(404)
   })
 
-  it('refuses every change from a user and from nobody, also on addresses that do not exist yet', async () => {
-    const dates = { headers: { 'Content-Type': 'application/json', 'X-Rodovid': 'dates' }, body: '{"BIRT":""}' }
-    const before = await readFile(join(dir, 'family.ged'), 'utf8')
-    for (const [method, path] of [
-      ['PUT', '/local/dates/I1'], ['PUT', '/local/photo/I1'], ['POST', '/local/dates/I1'],
-      ['DELETE', '/family.ged'], ['PATCH', '/local/new-feature'], ['POST', '/anything'], ['PUT', '/media/I1.jpg'],
-    ]) {
-      expect((await call(method, path, 'user', dates)).status, `${method} ${path} (user)`).toBe(403)
-      expect((await call(method, path, undefined, dates)).status, `${method} ${path} (nobody)`).toBe(401)
+  it('sends security headers', async () => {
+    const r = await fetch(run.base + '/')
+    expect(r.headers.get('content-security-policy')).toContain("default-src 'self'")
+    expect(r.headers.get('x-frame-options')).toBe('DENY')
+    expect(r.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(r.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+    expect((await fetch(run.base + '/family.ged')).headers.get('x-frame-options')).toBe('DENY')
+  })
+
+  it('never serves files outside the build, hidden files or the data folder', async () => {
+    for (const path of ['/.secret', '/assets/.secret', '/%2e%2e/family.ged', '/..%2Ffamily.ged', '/assets/..%2F..%2Fusers.json', '/users.json', '/sessions.json', '/media/../users.json']) {
+      const r = await fetch(run.base + path)
+      const text = await r.text()
+      // Відмова (404, 401 без входу) або звичайна сторінка сайту – але ніколи вміст прихованого файлу чи даних.
+      expect(r.status !== 200 || text.includes('<title>Родовід</title>'), path).toBe(true)
+      for (const secret of ['hidden', '0 HEAD', '"hash"', 'scrypt']) expect(text, path).not.toContain(secret)
     }
-    expect(await readFile(join(dir, 'family.ged'), 'utf8')).toBe(before)
   })
 
-  it('lets the admin change dates', async () => {
-    const r = await call('PUT', '/local/dates/I1', 'admin', {
-      headers: { 'Content-Type': 'application/json', 'X-Rodovid': 'dates' }, body: '{}',
+  it('refuses raw ../ paths that a browser would never send', async () => {
+    // fetch сам прибирає ../ з адреси, тому шлемо як є через node:http.
+    const raw = (path: string) => new Promise<{ status: number; text: string }>((ok, fail) => {
+      get(run.base + '/', { path }, res => {
+        let text = ''
+        res.setEncoding('utf8').on('data', c => { text += c }).on('end', () => ok({ status: res.statusCode!, text }))
+      }).on('error', fail)
     })
-    expect(r.status).toBe(200)
+    for (const path of ['/../users.json', '/assets/../../users.json', '/../family.ged', '/..\\users.json', '/media/../users.json']) {
+      const { status, text } = await raw(path)
+      expect(status !== 200 || text.includes('<title>Родовід</title>'), path).toBe(true)
+      expect(text, path).not.toContain('"hash"')
+      expect(text, path).not.toContain('0 HEAD')
+    }
   })
+
+  it('ignores proxy headers unless told to trust them', async () => {
+    const r = await login(run.base, 'user', 'user-test-pass', { 'X-Forwarded-Proto': 'https' })
+    expect(r.headers.get('set-cookie')).not.toContain('Secure')
+  })
+})
+
+describe('production server behind a proxy', () => {
+  let run: Awaited<ReturnType<typeof startProd>>
+  beforeAll(async () => { run = await startProd(true) }, 30_000)
+  afterAll(async () => {
+    await run?.close()
+    if (run) await rm(run.dir, { recursive: true, force: true })
+  })
+
+  it('marks the session cookie Secure when the proxy says HTTPS', async () => {
+    const r = await login(run.base, 'user', 'user-test-pass', { 'X-Forwarded-Proto': 'https' })
+    expect(r.status).toBe(200)
+    expect(r.headers.get('set-cookie')).toContain('Secure')
+  })
+
+  it('limits attempts per visitor address from X-Forwarded-For, not per proxy', async () => {
+    // 20 невдалих спроб з однієї адреси (різні імена, щоб не спрацювало обмеження на ім'я).
+    const from = (ip: string) => ({ 'X-Forwarded-For': `203.0.113.9, ${ip}` })
+    for (let i = 0; i < 20; i++) expect((await login(run.base, `nobody${i}`, 'wrong', from('198.51.100.1'))).status).toBe(401)
+    expect((await login(run.base, 'user', 'user-test-pass', from('198.51.100.1'))).status).toBe(429)
+    // Інший родич (інша адреса) за тим самим проксі входить спокійно.
+    expect((await login(run.base, 'user', 'user-test-pass', from('198.51.100.2'))).status).toBe(200)
+  }, 60_000)
+})
+
+describe('production server on Fly.io', () => {
+  let run: Awaited<ReturnType<typeof startProd>>
+  beforeAll(async () => { run = await startProd(true, 'Fly-Client-IP') }, 30_000)
+  afterAll(async () => {
+    await run?.close()
+    if (run) await rm(run.dir, { recursive: true, force: true })
+  })
+
+  it('limits attempts per Fly-Client-IP, whatever X-Forwarded-For says', async () => {
+    const from = (ip: string) => ({ 'Fly-Client-IP': ip, 'X-Forwarded-For': `10.0.0.${Math.floor(Math.random() * 200)}` })
+    for (let i = 0; i < 20; i++) expect((await login(run.base, `nobody${i}`, 'wrong', from('198.51.100.7'))).status).toBe(401)
+    expect((await login(run.base, 'user', 'user-test-pass', from('198.51.100.7'))).status).toBe(429)
+    expect((await login(run.base, 'user', 'user-test-pass', from('198.51.100.8'))).status).toBe(200)
+  }, 60_000)
 })

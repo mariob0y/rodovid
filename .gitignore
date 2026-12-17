@@ -60,6 +60,7 @@ CLAUDE.local.md
 *.md
 !README.md
 !README.en.md
+!DEPLOY.md
 
 # ── Збірка й службове ──
 node_modules/
