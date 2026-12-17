@@ -93,6 +93,12 @@ export default function App() {
   const canImport = auth.kind === 'none' || (auth.kind === 'signedIn' && auth.account.role === 'admin');
   const canImportRef = useRef(canImport);
   useEffect(() => { canImportRef.current = canImport; }, [canImport]);
+  /** Відкрито родовід із сервера (не свій файл і не демо): лише його перечитуємо, коли додаток знову відкривають. */
+  const fromServer = useRef(false);
+  const sourceRef = useRef(source);
+  useEffect(() => { sourceRef.current = source; }, [source]);
+  const offlineRef = useRef(offline);
+  useEffect(() => { offlineRef.current = offline; }, [offline]);
 
   /** Після зміни перечитуємо файл, а людина в центрі й відкрита картка лишаються. */
   const reload = async () => {
@@ -104,6 +110,7 @@ export default function App() {
     setModel(gedcomToModel(text));
     setExtras(readExtras(text));
     savedFor(r, text);
+    fromServer.current = true;
   };
   /** Родовід прийшов: із сервера – зберегти на телефоні і фото; з копії на телефоні – позначити, що без інтернету. */
   const savedFor = (r: Response, text: string) => {
@@ -124,6 +131,7 @@ export default function App() {
   const open = (text: string, name: string, focus?: string, media?: Map<string, Uint8Array>) => {
     const m = gedcomToModel(text);
     if (!m.indis.length) return setError('noPeople');
+    fromServer.current = false;
     setError('');
     setNotice('');
     setPackagedMedia(media ?? null);
@@ -173,6 +181,7 @@ export default function App() {
     fetch('/family.ged').then(async r => (r.ok ? { r, text: await r.text() } : Promise.reject(r.status)))
       .then(({ r, text }) => {
         open(text, 'family.ged', DEFAULT_FOCUS);
+        fromServer.current = true;
         savedFor(r, text);
         setEditable(account.role === 'admin' && !offlineSince(r));
       })
@@ -191,6 +200,7 @@ export default function App() {
     setError('');
     setNotice('');
     setOffline(null);
+    fromServer.current = false;
     setAuth({ kind: 'signedOut' });
   };
   /** «Вийти»: сховати родовід, стерти копію з телефона й вийти на сервері; без мережі – вийти при наступному відкритті. */
@@ -234,6 +244,47 @@ export default function App() {
     window.addEventListener('online', back);
     return () => window.removeEventListener('online', back);
   }, [offline]);
+
+  // Додаток (чи вкладку) знову відкрили: родовід на сервері міг змінитися. Перечитуємо тихо; дерево
+  // перемальовуємо лише тоді, коли файл справді інший. Людина в центрі й відкрита картка лишаються, якщо вони є.
+  // Без інтернету нічого не робимо: про повернення мережі дбає подія online вище.
+  useEffect(() => {
+    if (auth.kind !== 'signedIn') return;
+    let busy = false, last = 0;
+    const refresh = async () => {
+      if (document.visibilityState !== 'visible' || !fromServer.current || offlineRef.current) return;
+      if (busy || Date.now() - last < 5000) return;
+      busy = true;
+      last = Date.now();
+      try {
+        const r = await fetch('/family.ged').catch(() => null);
+        if (!r) return;
+        if (r.status === 401) return signedOut();
+        if (!r.ok || offlineSince(r)) return;
+        const text = await r.text();
+        if (!fromServer.current || text === sourceRef.current?.text) return;
+        const m = gedcomToModel(text);
+        if (!m.indis.length) return;
+        const has = (id: string | null) => !!id && m.indis.some(i => i.id === id);
+        setSource({ text, name: 'family.ged' });
+        setModel(m);
+        setExtras(readExtras(text));
+        setFocusId(f => (has(f) ? f : has(DEFAULT_FOCUS ?? null) ? DEFAULT_FOCUS! : m.indis[0].id));
+        setSelectedId(s => (has(s) ? s : null));
+        setKin(k => (k && has(k.from) && (k.to === null || has(k.to)) ? k : null));
+        setPath(p => (p && p.every(id => has(id)) ? p : null));
+        keepPhotos(familyPhotos(text));
+      } finally {
+        busy = false;
+      }
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('pageshow', refresh);
+    };
+  }, [auth.kind]);
 
   // Свій .ged можна й перетягнути у вікно. Файл читається в браузері й нікуди не надсилається.
   useEffect(() => {
