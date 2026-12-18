@@ -149,10 +149,10 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
       )}
 
       {(rel.father || rel.mother) && (
-        <Section title={t.parents}>
+        <Fold key={`parents:${id}`} title={t.parents}>
           {rel.father && rel1(people.get(rel.father), t.father)}
           {rel.mother && rel1(people.get(rel.mother), t.mother)}
-        </Section>
+        </Fold>
       )}
 
       {rel.marriages.map(m => {
@@ -160,7 +160,7 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
         const when = m.marriage ? place(m.marriage) : '';
         const title = m.total > 1 ? t.marriageOf(m.no, m.total) : t.family;
         return (
-          <Section key={m.famId} title={title}>
+          <Fold key={`${m.famId}:${id}`} title={title}>
             {p
               ? rel1(p, [t.spouse(p.sex), when && t.marriedOn(when)].filter(Boolean).join(' · '))
               : <p className="panel-empty">{t.partnerUnknown}</p>}
@@ -168,17 +168,17 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
               const ch = people.get(c);
               return rel1(ch, t.child(ch?.sex), c);
             })}
-          </Section>
+          </Fold>
         );
       })}
 
       {rel.siblings.length > 0 && (
-        <Section title={t.siblings}>
+        <Fold key={`siblings:${id}`} title={t.siblings}>
           {rel.siblings.map(s => {
             const p = people.get(s.id);
             return rel1(p, t.sibling(p?.sex, s.half), s.id);
           })}
-        </Section>
+        </Fold>
       )}
 
       {documents !== 'none' && !!extras?.documents.length && (
@@ -244,6 +244,21 @@ function DocumentIcon() {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return <section className="panel-section"><h3>{title}</h3>{children}</section>;
+}
+
+/** Розділ, згорнутий до натиску. Для кожної людини починається згорнутим (key з її id). */
+function Fold({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <details className="panel-section panel-fold">
+      <summary>
+        <h3>{title}</h3>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      {children}
+    </details>
+  );
 }
 
 export function Relative({ person: p, note, onSelect, off }: {

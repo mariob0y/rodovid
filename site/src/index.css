@@ -255,6 +255,24 @@ h1 { font-size: 22px; margin: 0; }
 .panel-facts dd { margin: 0; font-weight: 500; }
 .panel-section { margin-top: 20px; }
 .panel-section h3 { margin: 0 0 8px; font-size: 16px; font-weight: 650; color: var(--text-soft); text-transform: uppercase; letter-spacing: .05em; }
+/* Згорнутий розділ: назва – кнопка на всю ширину, вміст випадає з-під неї. */
+.panel-fold { interpolate-size: allow-keywords; }
+.panel-fold + .panel-fold { margin-top: 4px; }
+.panel-fold summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 8px; margin: 0 -8px;
+  border-radius: 12px; cursor: pointer; list-style: none;
+}
+.panel-fold summary::-webkit-details-marker { display: none; }
+.panel-fold summary:hover { background: var(--btn-hover); }
+.panel-fold summary:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.panel-fold h3 { margin: 0; }
+.panel-fold summary svg { flex: none; color: var(--text-muted); transition: transform .2s; }
+.panel-fold[open] summary svg { transform: rotate(180deg); }
+.panel-fold::details-content { height: 0; overflow: clip; transition: height .25s, content-visibility .25s allow-discrete; }
+.panel-fold[open]::details-content { height: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .panel-fold summary svg, .panel-fold::details-content { transition: none; }
+}
 .panel-note { margin: 0 0 8px; white-space: pre-line; }
 .panel-sources { margin: 0; padding-left: 20px; }
 .panel-sources li + li { margin-top: 8px; }
