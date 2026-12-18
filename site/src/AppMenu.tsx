@@ -8,7 +8,7 @@ import { useInstall } from './offline/install';
  * Файли читаються й зберігаються в самому браузері, нікуди не надсилаються.
  * Після входу тут же видно, хто увійшов, і є «Вийти».
  */
-export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onPrint, printName, onLogout }: {
+export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onPrint, printName, onCases, onLogout }: {
   account?: Account;
   /** undefined – завантажувати свій файл не можна (користувач лише переглядає). */
   onOpenFile?: (file: File) => void;
@@ -18,6 +18,8 @@ export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onP
   /** Друк нащадків людини в центрі дерева; printName – її ім'я під пунктом. */
   onPrint?: () => void;
   printName?: string;
+  /** «Справи репресованих» – лише для адміна; undefined – пункту немає. */
+  onCases?: () => void;
   onLogout?: () => void;
 }) {
   const t = useText();
@@ -88,6 +90,11 @@ export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onP
               <small className="menu-hint"><span className="menu-center">{t.inCenter}</span> {printName}</small>
             )}</span>
           </button>
+          {onCases && (
+            <button type="button" className="menu-item" onClick={() => { setOpen(false); onCases(); }}>
+              <CasesIcon /><span>{t.cases}<small className="menu-hint">{t.casesHint}</small></span>
+            </button>
+          )}
           {installWay && (
             <button type="button" className="menu-item" aria-expanded={installWay === 'ios' ? installHelp : undefined}
               onClick={() => {
@@ -153,6 +160,15 @@ function PrintIcon() {
       <path d="M7 8.5V4h10v4.5" />
       <rect x="3.5" y="8.5" width="17" height="8" rx="2" />
       <path d="M7 14h10v6H7z" />
+    </svg>
+  );
+}
+
+function CasesIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3.5 7.5v11a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9A1.5 1.5 0 0 0 19 7.5h-7L10 5H5a1.5 1.5 0 0 0-1.5 1.5Z" />
+      <path d="M8 12h8M8 15.5h5" />
     </svg>
   );
 }

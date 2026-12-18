@@ -317,6 +317,42 @@ h1 { font-size: 22px; margin: 0; }
 .kin-chain .relative { cursor: default; }
 .kin-chain .relative:hover { background: none; }
 
+/* «Справи репресованих» (адмін): на весь екран */
+.cases-page {
+  width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; box-sizing: border-box; border: 0;
+  background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.4; overflow-y: auto;
+}
+.cases-bar {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--card); border-bottom: 1px solid var(--card-stroke);
+}
+.cases-bar h2 { margin: 0; font-size: 22px; outline: none; }
+.cases-body { max-width: 1200px; margin: 0 auto; padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); }
+.cases-stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.cases-stats div { flex: 1 1 130px; display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 10px 14px; border: 1px solid var(--card-stroke); border-radius: 14px; background: var(--card); }
+.cases-stats dt { color: var(--text-muted); }
+.cases-stats dd { margin: 0; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cases-views { display: flex; gap: 8px; }
+.cases-views .round-button[aria-pressed='true'] { background: var(--more-bg); color: var(--more-text); border-color: var(--more-bg); }
+.cases-group h3 { margin: 24px 0 10px; font-size: 19px; }
+.cases-count { color: var(--text-muted); font-weight: 500; }
+.cases-grid, .cases-people { list-style: none; margin: 0; padding: 0; }
+.cases-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 12px; align-items: start; }
+.case-card { padding: 12px; border: 1px solid var(--card-stroke); border-radius: 16px; background: var(--card); }
+.case-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
+.case-head h4 { margin: 0; font-size: 20px; font-variant-numeric: tabular-nums; }
+.case-archive { margin: 2px 4px 8px; color: var(--text-muted); }
+.case-card .panel-documents { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--card-stroke); }
+.case-badge { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--card-stroke); color: var(--text-soft); font-weight: 600; white-space: nowrap; }
+.case-badge.case-have { background: var(--center); border-color: var(--center); color: var(--center-text); }
+.case-badge.case-missing { background: var(--more-bg); border-color: var(--more-bg); color: var(--more-text); }
+.cases-people { margin-top: 16px; border: 1px solid var(--card-stroke); border-radius: 16px; background: var(--card); }
+.cases-people li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 4px 12px; }
+.cases-people li + li { border-top: 1px solid var(--card-stroke); }
+.cases-people .relative { flex: 1 1 260px; width: auto; }
+.cases-of { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 4px 8px 8px; }
+.case-of { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+
 /* Форма фото */
 .photo-editor {
   width: min(440px, calc(100vw - 24px)); overflow-y: auto; max-height: calc(100dvh - 24px); box-sizing: border-box;

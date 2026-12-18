@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { collectCases } from './cases';
+import { readExtras } from './gedcomExtras';
+
+const person = (id: string, ...cases: string[]) => [`0 @${id}@ INDI`, '1 NAME Хтось /Вигаданий/', '1 FACT Так', '2 TYPE Репресовано', ...cases];
+const file = (ref: string, ...sources: string[]) => [`1 FACT ${ref}`, '2 TYPE Архівна справа', ...sources.map(s => `2 SOUR @${s}@`)];
+const pdf = (id: string, name: string) => [`0 @${id}@ SOUR`, `1 TITL ${name}`, '1 OBJE', `2 FILE docs/${name}.pdf`, '3 FORM pdf'];
+
+describe('зведення справ репресованих', () => {
+  const summary = collectCases(readExtras([
+    ...person('I1', ...file('Р-200, Вигаданий архів', 'S1')),
+    ...person('I2', ...file('р-200,  Вигаданий  архів', 'S2', 'S1')),
+    ...person('I3', ...file('Р-1000, Вигаданий архів', 'S3'), ...file('Р-300, Вигаданий архів')),
+    ...person('I4'),
+    '0 @I5@ INDI', '1 NAME Інша /Вигадана/', ...file('Р-999, Вигаданий архів'), '1 SOUR @S1@',
+    ...pdf('S1', 'одна'), ...pdf('S2', 'друга'), '0 @S3@ SOUR', '1 TITL Книга без скану', '0 TRLR',
+  ].join('\n')));
+
+  it('спільна справа кількох родичів – одна, зі сканами всіх', () => {
+    expect(summary.have).toEqual([{
+      number: 'Р-200', archive: 'Вигаданий архів', people: ['I1', 'I2'],
+      documents: [{ file: 'docs/одна.pdf', title: 'одна' }, { file: 'docs/друга.pdf', title: 'друга' }],
+    }]);
+  });
+  it('справи без скану – за номером, як число', () => {
+    expect(summary.missing.map(c => [c.number, c.people])).toEqual([['Р-300', ['I3']], ['Р-1000', ['I3']]]);
+  });
+  it('без номера справи – окремо; нерепресовані не входять', () => {
+    expect(summary.unknown).toEqual(['I4']);
+    expect(summary.people).toEqual(['I1', 'I2', 'I3', 'I4']);
+  });
+});
