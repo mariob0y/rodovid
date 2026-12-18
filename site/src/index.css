@@ -17,6 +17,7 @@
   --center: #23804a;
   --relation: #8a5a12;
   --wire: #6f6a64;
+  --clip-shadow: .16;
   --center-text: #fff;
   --more-bg: #8a5a12;
   --more-text: #fff;
@@ -52,6 +53,7 @@
   --center: #5cc98a;
   --relation: #e0ac4f;
   --wire: #b4b9c1;
+  --clip-shadow: .45;
   --center-text: #1b1d22;
   --more-bg: #e0ac4f;
   --more-text: #22252b;
@@ -198,7 +200,11 @@ h1 { font-size: 22px; margin: 0; }
 .sex-f { --accent: var(--f-accent); --tint: var(--f-tint); --figure: var(--f-figure); }
 .sex-u { --accent: var(--u-accent); --tint: var(--u-tint); --figure: var(--u-figure); }
 .card-accent { fill: var(--accent); }
-.card-clip path { fill: none; stroke: var(--relation); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* Скріпка: дріт, відблиск на ньому й тінь на картці. */
+.card-clip path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.card-clip .card-clip-wire { stroke: var(--relation); stroke-width: 2.4; }
+.card-clip .card-clip-shine { stroke: #fff; stroke-opacity: .45; stroke-width: .7; }
+.card-clip .card-clip-shadow { stroke: #000; stroke-opacity: var(--clip-shadow); stroke-width: 2.6; }
 /* Колючий дріт у куті картки: людина репресована. */
 .card-wire path { fill: none; stroke: var(--wire); stroke-linecap: round; }
 .card-wire .card-wire-strand { stroke-width: 1.3; }

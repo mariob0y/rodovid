@@ -30,6 +30,11 @@ const AVATAR_R = 26;
  *  тоді в людини з двома шлюбами видно дві окремі дуги. */
 const ARC_FROM = 30;
 /** Колючий дріт завдовжки 49,5: дві скручені дротини й шипи в місцях, де вони перехрещуються. */
+// Скріпка на верхньому краю картки (y = 0). Одна петля спереду, друга – за карткою, тому її не видно:
+// над краєм дріт перегинається й іде вниз позаду.
+const CLIP_FRONT = 'M13,1 V22 a4.5,4.5 0 0 1 -9,0 V3';
+const CLIP_OVER = 'M0,-0.6 V-4 a6.5,6.5 0 0 1 13,0 V1';
+const CLIP_SHINE = 'M12.5,-4 V21 M3.5,5 V21';
 const WIRE_STRANDS = [-3, 3].map(a => `M0,0 Q4.125,${a} 8.25,0 T16.5,0 T24.75,0 T33,0 T41.25,0 T49.5,0`).join(' ');
 const WIRE_BARBS = [8.25, 24.75, 41.25].map(x => `M${x - 2.6},-5 L${x + 2.6},5 M${x + 2.6},-5 L${x - 2.6},5`).join(' ');
 
@@ -358,10 +363,13 @@ function Card({ person: i, x, y, active, inPath, duplicate, center, documents, r
       <text className="card-surname" x={cx} y={ay + AVATAR_R + 57}>{i.lastName}</text>
       <text className="card-years" x={cx} y={ay + AVATAR_R + 77}>{years}</text>
       {documents && (
-        // Скріпка: у картці людини є розділ «Документи».
-        <g className="card-clip" aria-hidden="true" transform={`translate(${left + 10}, 10) scale(0.9)`}>
+        // Скріпка, зачеплена за верхній край: у картці людини є розділ «Документи».
+        <g className="card-clip" aria-hidden="true" transform={`translate(${left + 10}, 0) rotate(-7)`}>
           <title>{t.hasDocuments}</title>
-          <path d="M16.5 6.5 8.9 14.1a2.4 2.4 0 0 0 3.4 3.4l8-8a4.3 4.3 0 0 0-6.1-6.1l-8.3 8.3a6.2 6.2 0 0 0 8.8 8.8L21 14.2" />
+          <path className="card-clip-shadow" d={CLIP_FRONT} transform="translate(1.6, 2)" />
+          <path className="card-clip-wire" d={CLIP_OVER} />
+          <path className="card-clip-wire" d={CLIP_FRONT} />
+          <path className="card-clip-shine" d={CLIP_SHINE} />
         </g>
       )}
       {repressed && (
