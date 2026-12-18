@@ -11,6 +11,7 @@ import { FamilyTree } from './FamilyTree';
 import { readExtras, readNotes, type PersonExtras } from './gedcomExtras';
 import { LangContext, TEXT, useLangState } from './i18n';
 import { KinshipPanel } from './KinshipPanel';
+import { Loading } from './Loading';
 import { LoginPage } from './LoginPage';
 import { latinFamily } from './localize';
 import { closestChainTree } from './layout/chainLayout';
@@ -395,6 +396,8 @@ export default function App() {
         </p>
       )}
       {notice && <p role="status" className="notice">{notice}</p>}
+      {/* Перевіряємо вхід або вантажимо родовід: замість порожнього фону – кружечок. */}
+      {!view.model && !error && auth.kind !== 'signedOut' && <Loading />}
       {view.model && (
         <div className={`workspace${path && pathView === 'chain' ? ' workspace-chain' : ''}`}>
           <div className="tree">

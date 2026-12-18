@@ -19,7 +19,8 @@
     <meta name="robots" content="noindex, nofollow" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Поки вантажаться скрипти: кружечок (стилі .loading в index.css). React замінить його. -->
+    <div id="root"><div class="loading" role="status"><span class="spinner" aria-hidden="true"></span><span class="visually-hidden">Завантаження…</span></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

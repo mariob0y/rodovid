@@ -383,6 +383,26 @@ h1 { font-size: 22px; margin: 0; }
   body { transition: none; }
 }
 
+/* Кружечок «Завантаження…»: той самий у index.html (ще до запуску скриптів) і в App (поки йде вхід і родовід).
+   З'являється через 0,4 с, щоб при швидкому відкритті не блимав. */
+.loading {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  padding: 32px 16px; color: var(--text-soft); font-size: 18px; animation: loading-in .3s .4s both;
+}
+#root > .loading { box-sizing: border-box; height: 100%; }
+.loading-now { animation: none; }
+.spinner {
+  width: 48px; height: 48px; box-sizing: border-box; border-radius: 50%;
+  border: 5px solid var(--card-stroke); border-top-color: var(--relation); animation: spin .9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes loading-in { from { opacity: 0; } to { opacity: 1; } }
+/* Без руху: кружечок не крутиться, а повільно блимає – видно, що сайт працює. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+}
+
 /* Сторінка входу: великі поля й кнопка, текст не дрібніший за 17px */
 .login { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: start center; align-content: start; gap: 16px; padding: 32px 16px; }
 .login-card {

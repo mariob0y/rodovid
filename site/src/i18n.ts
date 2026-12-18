@@ -10,6 +10,7 @@ type Sex = string | undefined;
 
 const uk = {
   appTitle: 'Родовід',
+  loading: 'Завантаження…',
   search: 'Пошук',
   home: 'Додому: на початок дерева',
   menu: 'Меню',
@@ -153,6 +154,7 @@ export type Text = typeof uk;
 
 const en: Text = {
   appTitle: 'Family Tree',
+  loading: 'Loading…',
   search: 'Search',
   home: 'Home: back to the start of the tree',
   menu: 'Menu',
