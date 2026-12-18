@@ -10,6 +10,23 @@ describe('readExtras', () => {
     expect(extras.get('I27')?.pedigree).toEqual({ F9: 'adopted' });
     expect(extras.get('I1')?.marriedNames).toEqual([]);
   });
+  it('репресовані: позначка й архівні справи з FACT + TYPE', () => {
+    const ged = [
+      '0 @I1@ INDI', '1 NAME Іван /Вигаданий/', '1 FACT Так', '2 TYPE Репресовано', '2 SOUR @S1@',
+      '1 FACT П-100, Вигаданий архів', '2 TYPE Архівна справа', '1 FACT Р-200, Другий ар', '2 CONC хів', '2 TYPE Архівна справа',
+      '0 @I2@ INDI', '1 NAME Ганна /Вигадана/', '1 FACT Так', '2 TYPE Репресовано',
+      '0 @I3@ INDI', '1 NAME Петро /Вигаданий/', '1 FACT Ні', '2 TYPE Репресовано',
+      '0 @I4@ INDI', '1 NAME Олена /Вигадана/', '1 FACT П-300', '2 TYPE Архівна справа',
+      '0 TRLR',
+    ].join('\n');
+    const extras = readExtras(ged);
+    expect(extras.get('I1')?.repression).toEqual({
+      cases: [{ ref: 'П-100, Вигаданий архів', documents: [] }, { ref: 'Р-200, Другий архів', documents: [] }],
+    });
+    expect(extras.get('I2')?.repression).toEqual({ cases: [] });
+    expect(extras.get('I3')?.repression).toBeUndefined();
+    expect(extras.get('I4')?.repression).toBeUndefined();
+  });
   it('розуміє _MARNM, CRLF і не плутає TYPE інших записів', () => {
     const ged = [
       '0 @I1@ INDI', '1 NAME Ольга /Гнатюк/', '2 _MARNM Шевченко', '1 EVEN', '2 TYPE married',

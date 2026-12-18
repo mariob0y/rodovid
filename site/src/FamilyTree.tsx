@@ -29,13 +29,16 @@ const AVATAR_R = 26;
 /** Дуга до точки шлюбу починається не з середини картки, а ближче до партнера:
  *  тоді в людини з двома шлюбами видно дві окремі дуги. */
 const ARC_FROM = 30;
+/** Колючий дріт завдовжки 49,5: дві скручені дротини й шипи в місцях, де вони перехрещуються. */
+const WIRE_STRANDS = [-3, 3].map(a => `M0,0 Q4.125,${a} 8.25,0 T16.5,0 T24.75,0 T33,0 T41.25,0 T49.5,0`).join(' ');
+const WIRE_BARBS = [8.25, 24.75, 41.25].map(x => `M${x - 2.6},-5 L${x + 2.6},5 M${x + 2.6},-5 L${x - 2.6},5`).join(' ');
 
 
 /**
  * Дерево навколо людини focusId. Клік на картку лише вибирає людину (onSelect);
  * хто стоїть у центрі, вирішує батьківський компонент.
  */
-export function FamilyTree({ model, focusId, centerId = focusId, selectedId, marked, path, chainOnly, withDocuments, onSelect, onFocus, homeKey = 0 }: {
+export function FamilyTree({ model, focusId, centerId = focusId, selectedId, marked, path, chainOnly, withDocuments, repressed, onSelect, onFocus, homeKey = 0 }: {
   model: Model; focusId: string; selectedId?: string;
   /** Людина в центрі дерева, яку позначаємо завжди («Ближче» ставить у середину схеми іншу). */
   centerId?: string;
@@ -47,6 +50,8 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
   chainOnly?: boolean;
   /** У кого є документи (PDF справ): на картці – скріпка. */
   withDocuments?: ReadonlySet<string>;
+  /** Репресовані: у правому нижньому куті картки – колючий дріт. */
+  repressed?: ReadonlySet<string>;
   onSelect: (id: string) => void;
   /** Вибрана людина не потрапила в поточну схему: поставити її в центр. */
   onFocus: (id: string) => void;
@@ -288,7 +293,7 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
             <Card key={c.key} person={people.get(c.id)!} x={X(c.x)} y={Y(c.y)}
               active={marked ? marked.includes(c.id) : c.id === (selectedId ?? focusId)}
               inPath={!!chain || !!path?.includes(c.id)} duplicate={c.duplicate} onSelect={onSelect}
-              center={c.id === centerId && !c.duplicate} documents={!!withDocuments?.has(c.id)}
+              center={c.id === centerId && !c.duplicate} documents={!!withDocuments?.has(c.id)} repressed={!!repressed?.has(c.id)}
               more={c.duplicate || c.id === focusId ? undefined : hidden.get(c.id)} onFocus={onFocus} />
           ))}
         </g>
@@ -303,10 +308,12 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
   );
 }
 
-function Card({ person: i, x, y, active, inPath, duplicate, center, documents, onSelect, more, onFocus }: {
+function Card({ person: i, x, y, active, inPath, duplicate, center, documents, repressed, onSelect, more, onFocus }: {
   person: Person; x: number; y: number; active: boolean; inPath: boolean; duplicate: boolean; center: boolean;
   /** Є документи: скріпка в лівому верхньому куті. */
   documents: boolean;
+  /** Репресована людина: колючий дріт у правому нижньому куті. */
+  repressed: boolean;
   onSelect: (id: string) => void;
   /** Родичі, яких немає на схемі: позначка «+N», натиск ставить людину в центр. */
   more?: { count: number; text: string }; onFocus: (id: string) => void;
@@ -319,7 +326,7 @@ function Card({ person: i, x, y, active, inPath, duplicate, center, documents, o
   const cx = SLOT_W / 2, left = (SLOT_W - CARD_W) / 2, ay = 14 + AVATAR_R;
   const clip = `avatar-${i.id}-${Math.round(x)}-${Math.round(y)}`;
   const label = [given, patronymic, i.lastName, years].filter(Boolean).join(' ') + (center ? `. ${t.inCenter}` : '')
-    + (documents ? `. ${t.hasDocuments}` : '') + (more ? t.notShownMore(more.count, more.text) : '');
+    + (documents ? `. ${t.hasDocuments}` : '') + (repressed ? `. ${t.repressed}` : '') + (more ? t.notShownMore(more.count, more.text) : '');
   const moreW = more && more.count > 9 ? 44 : 36, moreX = left + CARD_W - moreW / 2 - 6;
 
   return (
@@ -355,6 +362,14 @@ function Card({ person: i, x, y, active, inPath, duplicate, center, documents, o
         <g className="card-clip" aria-hidden="true" transform={`translate(${left + 10}, 10) scale(0.9)`}>
           <title>{t.hasDocuments}</title>
           <path d="M16.5 6.5 8.9 14.1a2.4 2.4 0 0 0 3.4 3.4l8-8a4.3 4.3 0 0 0-6.1-6.1l-8.3 8.3a6.2 6.2 0 0 0 8.8 8.8L21 14.2" />
+        </g>
+      )}
+      {repressed && (
+        // Дріт навскіс від нижнього краю картки до правого.
+        <g className="card-wire" aria-hidden="true" transform={`translate(${left + CARD_W - 32}, ${CARD_H}) rotate(-43.4) scale(0.89)`}>
+          <title>{t.repressed}</title>
+          <path className="card-wire-strand" d={WIRE_STRANDS} />
+          <path className="card-wire-barb" d={WIRE_BARBS} />
         </g>
       )}
       {center && (

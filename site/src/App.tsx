@@ -108,6 +108,11 @@ export default function App() {
     () => new Set(serverFamily ? [...(extras ?? [])].filter(([, e]) => e.documents.length).map(([id]) => id) : []),
     [extras, serverFamily],
   );
+  /** Репресовані: колючий дріт у куті картки дерева. */
+  const repressed = useMemo(
+    () => new Set([...(extras ?? [])].filter(([, e]) => e.repression).map(([id]) => id)),
+    [extras],
+  );
   const sourceRef = useRef(source);
   useEffect(() => { sourceRef.current = source; }, [source]);
   const offlineRef = useRef(offline);
@@ -407,7 +412,7 @@ export default function App() {
               marked={kin ? [kin.from, kin.to].filter((id): id is string => !!id) : undefined}
               path={path ?? undefined} chainOnly={pathView === 'chain'}
               onSelect={id => (kin ? id !== kin.from && setKinTo(id) : setSelectedId(id))}
-              withDocuments={withDocuments} onFocus={setFocusId} homeKey={homeKey} />
+              withDocuments={withDocuments} repressed={repressed} onFocus={setFocusId} homeKey={homeKey} />
             {path && (
               <div className="path-bar" role="group" aria-label={t.pathBar}>
                 {(['tree', 'near', 'chain'] as const).map(v => (

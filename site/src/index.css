@@ -16,6 +16,7 @@
   --active-stroke: #c08a2d;
   --center: #23804a;
   --relation: #8a5a12;
+  --wire: #6f6a64;
   --center-text: #fff;
   --more-bg: #8a5a12;
   --more-text: #fff;
@@ -50,6 +51,7 @@
   --active-stroke: #e0ac4f;
   --center: #5cc98a;
   --relation: #e0ac4f;
+  --wire: #b4b9c1;
   --center-text: #1b1d22;
   --more-bg: #e0ac4f;
   --more-text: #22252b;
@@ -197,6 +199,10 @@ h1 { font-size: 22px; margin: 0; }
 .sex-u { --accent: var(--u-accent); --tint: var(--u-tint); --figure: var(--u-figure); }
 .card-accent { fill: var(--accent); }
 .card-clip path { fill: none; stroke: var(--relation); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* Колючий дріт у куті картки: людина репресована. */
+.card-wire path { fill: none; stroke: var(--wire); stroke-linecap: round; }
+.card-wire .card-wire-strand { stroke-width: 1.3; }
+.card-wire .card-wire-barb { stroke-width: 1.5; }
 .avatar-bg { fill: var(--tint); }
 .avatar-figure { fill: var(--figure); }
 .avatar-ring { fill: none; stroke: var(--accent); stroke-opacity: .35; }

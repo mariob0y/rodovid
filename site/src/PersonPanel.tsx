@@ -76,6 +76,10 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
   if (i.death) facts.push([t.death, place(i.death) || t.dateUnknown]);
   if (married.length) facts.push([t.marriedName, married.join(', ')]);
   if (i.occupations?.length) facts.push([t.occupation, i.occupations.join(', ')]);
+  if (extras?.repression) {
+    facts.push([t.repressed, t.yes]);
+    if (extras.repression.cases.length) facts.push([t.caseFile, extras.repression.cases.map(c => c.ref).join('; ')]);
+  }
   const years = lifespan(i.birth, i.death, lang);
 
   return (

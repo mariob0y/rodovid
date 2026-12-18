@@ -27,6 +27,14 @@ export interface DocumentInfo {
   title: string;
 }
 
+/** Архівна справа репресованої людини. */
+export interface CaseFile {
+  /** Номер і архів так, як записано: «П-100, Вигаданий архів». */
+  ref: string;
+  /** Скани PDF: документи джерел, на які посилається цей запис (`2 SOUR` під FACT). Порожньо – справи ще немає. */
+  documents: DocumentInfo[];
+}
+
 /** Запис про людину зі стандартних тегів GEDCOM: професія, проживання, освіта тощо (для друку). */
 export interface Fact {
   /** OCCU, RESI, EDUC, RELI, TITL, NATI, PROP, FACT, EVEN. */
@@ -38,6 +46,14 @@ export interface Fact {
   date?: string;
   place?: string;
 }
+/**
+ * Репресовані: два звичайні записи FACT зі своєю назвою в TYPE, щоб їх розуміли й інші програми (Gramps):
+ * `1 FACT Так` → `2 TYPE Репресовано` і `1 FACT П-100, Вигаданий архів` → `2 TYPE Архівна справа` (їх може бути кілька;
+ * `2 SOUR` на джерело зі сканом PDF – справа в нас є).
+ */
+const REPRESSED = /^(репресован|repressed)/i;
+const CASE_FILE = /^(архівна справа|archival file)$/i;
+const NO = /^(ні|no|n|false|0)$/i;
 const FACT_TAGS = new Set(['OCCU', 'RESI', 'EDUC', 'RELI', 'TITL', 'NATI', 'PROP', 'FACT', 'EVEN']);
 
 export interface PersonExtras {
@@ -53,6 +69,8 @@ export interface PersonExtras {
   dates: { BIRT?: string; DEAT?: string };
   /** Чи є запис про смерть (зокрема `1 DEAT Y` без дати). */
   died: boolean;
+  /** Людина репресована: справи – номер і архів, порожньо, якщо справа невідома. */
+  repression?: { cases: CaseFile[] };
   /** Професія, проживання, освіта та інші записи, у порядку файлу. */
   facts: Fact[];
 }
@@ -82,6 +100,7 @@ export function readExtras(text: string): Map<string, PersonExtras> {
   let inSourceNote = false;
   let name: string | undefined; // NAME рівня 1, під яким ми зараз
   let event: 'BIRT' | 'DEAT' | undefined; // перша подія такого типу, під якою ми зараз
+  const factSources = new Map<Fact, string[]>(); // джерела (`2 SOUR`) під записами
   let fact: Fact | undefined; // запис рівня 1 (професія, проживання…), під яким ми зараз
 
   for (const raw of text.split(/\r\n|\r|\n/)) {
@@ -130,6 +149,7 @@ export function readExtras(text: string): Map<string, PersonExtras> {
       if (tag === 'TYPE') fact.type = value;
       if (tag === 'DATE') fact.date = value;
       if (tag === 'PLAC') fact.place = value;
+      if (tag === 'SOUR' && /^@[^@]+@$/.test(value)) factSources.set(fact, [...(factSources.get(fact) ?? []), value]);
       // Адреса – лише коли місця не вказано: ADDR чи її місто.
       if ((tag === 'ADDR' || tag === 'CITY') && !fact.place && value) fact.place = value;
       if ((tag === 'CONT' || tag === 'CONC') && value) fact.value += (tag === 'CONT' ? ' ' : '') + value;
@@ -151,6 +171,14 @@ export function readExtras(text: string): Map<string, PersonExtras> {
     return [{ file, title }];
   });
 
+  const repressionOf = (facts: Fact[]): PersonExtras['repression'] =>
+    facts.some(f => REPRESSED.test(f.type ?? '') && !NO.test(f.value))
+      ? {
+        cases: facts.filter(f => CASE_FILE.test(f.type ?? '') && f.value)
+          .map(f => ({ ref: f.value, documents: [...new Set(factSources.get(f))].flatMap(documentsOf) })),
+      }
+      : undefined;
+
   const result = new Map<string, PersonExtras>();
   for (const [id, p] of people) {
     const sourceIds = [...new Set(p.sourceIds)];
@@ -166,6 +194,7 @@ export function readExtras(text: string): Map<string, PersonExtras> {
       pedigree: p.pedigree,
       dates: p.dates,
       died: p.died,
+      repression: repressionOf(p.facts),
       facts: p.facts.filter(f => f.value || f.place || f.date),
     });
   }
