@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canvasSize, documentFileName, documentUrl } from './documents';
+import { canvasSize, documentFileName, documentUrl, parsePageInput } from './documents';
 
 describe('documentUrl', () => {
   it('points into /media/ with every part of the path encoded', () => {
@@ -27,5 +27,21 @@ describe('canvasSize', () => {
     const { width, height } = canvasSize(390 * 4, 1.4, 3);
     expect(width * height).toBeLessThanOrEqual(6_000_000);
     expect(height / width).toBeCloseTo(1.4, 2);
+  });
+});
+
+describe('parsePageInput', () => {
+  it('reads the typed page number', () => {
+    expect(parsePageInput('7', 16)).toBe(7);
+    expect(parsePageInput(' 12 ', 232)).toBe(12);
+  });
+  it('keeps the number inside the document', () => {
+    expect(parsePageInput('0', 16)).toBe(1);
+    expect(parsePageInput('99', 16)).toBe(16);
+  });
+  it('ignores what is not a number', () => {
+    expect(parsePageInput('', 16)).toBeNull();
+    expect(parsePageInput('abc', 16)).toBeNull();
+    expect(parsePageInput('1', 0)).toBeNull();
   });
 });

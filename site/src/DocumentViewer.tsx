@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { canvasSize, ZOOM_STEPS } from './documents';
+import { canvasSize, parsePageInput, ZOOM_STEPS } from './documents';
 import { useText } from './i18n';
 
 /**
@@ -20,11 +20,29 @@ async function loadPdfjs() {
 const MAX_FIT_WIDTH = 960;
 /** Відступ навколо сторінок. */
 const PAD = 12;
+/** Ширина прев'ю сторінки праворуч: на великому екрані й на телефоні. */
+const THUMB_WIDTH = 116;
+const THUMB_WIDTH_NARROW = 84;
+/** Вужче за це – телефон: прев'ю ховаються за кнопкою й лягають поверх сторінок. */
+const NARROW = '(max-width: 799px)';
+
+function useMedia(query: string): boolean {
+  const [hit, setHit] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setHit(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, [query]);
+  return hit;
+}
 
 /**
- * Документ PDF на весь екран: сторінки одна під одною, «Збільшити»/«Зменшити», номер сторінки й «Завантажити».
+ * Документ PDF на весь екран: сторінки одна під одною, «Збільшити»/«Зменшити», перехід до сторінки за номером,
+ * прев'ю сторінок праворуч і «Завантажити». Фон – напівпрозоре скло: під ним розмито видно родовід.
  * Сторінки беремо із сервера частинами й малюємо лише ті, що поруч із видимими: справа на сотню аркушів
- * не займає ні всього трафіку, ні всієї пам'яті телефона.
+ * не займає ні всього трафіку, ні всієї пам'яті телефона. Прев'ю – так само, лише ті, що видно в смузі.
  */
 export function DocumentViewer({ url, title, fileName, onClose }: {
   url: string; title: string;
@@ -33,10 +51,15 @@ export function DocumentViewer({ url, title, fileName, onClose }: {
   onClose: () => void;
 }) {
   const t = useText();
+  const narrow = useMedia(NARROW);
   const dialog = useRef<HTMLDialogElement>(null);
   const scroller = useRef<HTMLDivElement | null>(null);
   /** Те саме вікно гортання – для сторінок: вони стежать, чи видно їх у ньому. */
   const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null);
+  const thumbs = useRef<HTMLElement | null>(null);
+  const [thumbsRoot, setThumbsRoot] = useState<HTMLElement | null>(null);
+  /** Прев'ю: на великому екрані відкриті одразу, на телефоні – за кнопкою. */
+  const [thumbsOpen, setThumbsOpen] = useState(() => !window.matchMedia(NARROW).matches);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [failed, setFailed] = useState(false);
   /** Висота до ширини першої сторінки: такими малюємо сторінки, доки їх ще не прочитано. */
@@ -45,6 +68,11 @@ export function DocumentViewer({ url, title, fileName, onClose }: {
   /** Ширина сторінки при масштабі 1: на всю ширину вікна. */
   const [fitWidth, setFitWidth] = useState(0);
   const [current, setCurrent] = useState(1);
+  /** Що людина зараз пише в полі номера сторінки; null – поле показує поточну сторінку. */
+  const [typed, setTyped] = useState<string | null>(null);
+  /** Те саме для обробників, що спрацьовують в одному кадрі (Enter, потім втрата фокуса). */
+  const typedNow = useRef<string | null>(null);
+  const type = (value: string | null) => { typedNow.current = value; setTyped(value); };
   /** Точка, яка після зміни масштабу має лишитися там само (частки ширини й висоти вмісту). */
   const anchor = useRef<{ x: number; y: number } | null>(null);
   /** Запам'ятати, яка точка документа зараз посередині вікна. Вікно, а не стан React: рахуємо до зміни розмірів. */
@@ -98,7 +126,7 @@ export function DocumentViewer({ url, title, fileName, onClose }: {
     };
   }, [url]);
 
-  // Ширина вікна змінюється (поворот телефона) – сторінки знову на всю ширину.
+  // Ширина вікна змінюється (поворот телефона, відкрили прев'ю) – сторінки знову на всю ширину.
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -144,15 +172,46 @@ export function DocumentViewer({ url, title, fileName, onClose }: {
     }
   };
 
+  /** Стрибнути до сторінки: її верх – під панеллю. Одразу, без плавного гортання: інакше малювалися б усі сторінки дорогою. */
+  const goTo = (no: number) => {
+    const el = scroller.current;
+    const page = el?.querySelectorAll<HTMLElement>('.doc-page')[no - 1];
+    if (!el || !page) return;
+    el.scrollTop = page.offsetTop - PAD;
+    setCurrent(no);
+  };
+
+  const commitTyped = () => {
+    const value = typedNow.current;
+    type(null);
+    if (value === null || !doc) return;
+    const no = parsePageInput(value, doc.numPages);
+    if (no !== null) goTo(no);
+  };
+
+  // Поточна сторінка завжди видна серед прев'ю: якщо вийшла за край смуги – смуга підкручується до неї.
+  useEffect(() => {
+    const strip = thumbs.current;
+    const item = strip?.querySelectorAll<HTMLElement>('.doc-thumb')[current - 1];
+    if (!strip || !item) return;
+    const top = item.offsetTop, bottom = top + item.offsetHeight;
+    if (top < strip.scrollTop || bottom > strip.scrollTop + strip.clientHeight) {
+      strip.scrollTop = top - (strip.clientHeight - item.offsetHeight) / 2;
+    }
+  }, [current, thumbsOpen, doc]);
+
   const finish = () => {
     dialog.current?.close();
     onClose();
   };
 
+  const thumbWidth = narrow ? THUMB_WIDTH_NARROW : THUMB_WIDTH;
+
   return (
     <dialog ref={dialog} className="doc-viewer" aria-label={t.documentOf(title)}
       onKeyDown={e => {
         if (e.key === 'Escape') e.stopPropagation();
+        if (e.target instanceof HTMLInputElement) return;
         if (e.key === '+' || e.key === '=') { e.preventDefault(); changeZoom(1); }
         if (e.key === '-') { e.preventDefault(); changeZoom(-1); }
       }}
@@ -164,29 +223,74 @@ export function DocumentViewer({ url, title, fileName, onClose }: {
             aria-label={t.zoomOut} title={t.zoomOut}>−</button>
           <button type="button" className="round-button doc-zoom" onClick={() => changeZoom(1)} disabled={!doc || zoomAt === ZOOM_STEPS.length - 1}
             aria-label={t.zoomIn} title={t.zoomIn}>+</button>
-          {doc && <span className="doc-page-no">{t.pageOf(current, doc.numPages)}</span>}
-          <a className="round-button doc-download" href={url} download={fileName} aria-label={t.downloadOf(title)}>
-            <DownloadIcon /> {t.download}
+          {doc && (
+            <form className="doc-page-no" onSubmit={e => {
+              e.preventDefault();
+              commitTyped();
+              // Ховає клавіатуру телефона: сторінку вже видно.
+              e.currentTarget.querySelector('input')?.blur();
+            }}>
+              <input className="doc-page-input" type="text" inputMode="numeric" pattern="[0-9]*" enterKeyHint="go"
+                autoComplete="off" aria-label={t.pageNumber(doc.numPages)} title={t.pageNumber(doc.numPages)}
+                size={Math.max(2, String(doc.numPages).length)}
+                value={typed ?? String(current)}
+                onFocus={e => { type(String(current)); e.currentTarget.select(); }}
+                onChange={e => type(e.currentTarget.value.replace(/\D/g, ''))}
+                onBlur={commitTyped}
+                onKeyDown={e => {
+                  // Escape – передумали: поле знову показує поточну сторінку, переглядач лишається відкритим.
+                  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); type(null); e.currentTarget.blur(); }
+                }} />
+              <span aria-hidden="true">{t.pageTotal(doc.numPages)}</span>
+            </form>
+          )}
+          <a className="round-button doc-download" href={url} download={fileName} aria-label={t.downloadOf(title)} title={t.download}>
+            <DownloadIcon /> <span className="doc-download-text">{t.download}</span>
           </a>
         </div>
+        <button type="button" className="round-button doc-thumbs-toggle" onClick={() => setThumbsOpen(v => !v)}
+          disabled={!doc} aria-pressed={thumbsOpen} aria-label={t.pagePreviews} title={t.pagePreviews}>
+          <PagesIcon />
+        </button>
         <button type="button" className="round-button doc-close" onClick={finish} aria-label={t.close} title={t.close}>×</button>
       </div>
-      <div ref={el => { scroller.current = el; setScrollRoot(el); }} className="doc-pages" onScroll={onScroll} style={{ padding: PAD }}>
-        {failed ? (
-          <p className="doc-message">{t.documentFailed}</p>
-        ) : !doc ? (
-          <p className="doc-message" role="status">{t.documentLoading}</p>
-        ) : pageWidth > 0 && Array.from({ length: doc.numPages }, (_, k) => (
-          <PageView key={k} doc={doc} no={k + 1} width={pageWidth} ratio={ratio} root={scrollRoot} label={t.pageLabel(k + 1)} />
-        ))}
+      <div className="doc-body">
+        <div ref={el => { scroller.current = el; setScrollRoot(el); }} className="doc-pages" onScroll={onScroll} style={{ padding: PAD }}>
+          {failed ? (
+            <p className="doc-message">{t.documentFailed}</p>
+          ) : !doc ? (
+            <p className="doc-message" role="status">{t.documentLoading}</p>
+          ) : pageWidth > 0 && Array.from({ length: doc.numPages }, (_, k) => (
+            <PageView key={k} doc={doc} no={k + 1} width={pageWidth} ratio={ratio} root={scrollRoot} label={t.pageLabel(k + 1)} />
+          ))}
+        </div>
+        {doc && thumbsOpen && (
+          <nav ref={el => { thumbs.current = el; setThumbsRoot(el); }} className="doc-thumbs" aria-label={t.pagePreviews}>
+            {Array.from({ length: doc.numPages }, (_, k) => (
+              <button key={k} type="button" className="doc-thumb" aria-current={current === k + 1 ? 'page' : undefined}
+                aria-label={t.goToPage(k + 1)}
+                onClick={() => { goTo(k + 1); if (narrow) setThumbsOpen(false); }}>
+                <PageView doc={doc} no={k + 1} width={thumbWidth} ratio={ratio} root={thumbsRoot} margin="50% 0px" className="doc-thumb-page" />
+                <span className="doc-thumb-no">{k + 1}</span>
+              </button>
+            ))}
+          </nav>
+        )}
       </div>
     </dialog>
   );
 }
 
-/** Одна сторінка: поки далеко від екрана – порожня рамка потрібного розміру, поруч – намальована. */
-function PageView({ doc, no, width, ratio, root, label }: {
-  doc: PDFDocumentProxy; no: number; width: number; ratio: number; root: HTMLElement | null; label: string;
+/**
+ * Одна сторінка: поки далеко від екрана – порожня рамка потрібного розміру, поруч – намальована.
+ * Те саме і для прев'ю, лише менше й без власної назви (її має кнопка навколо).
+ */
+function PageView({ doc, no, width, ratio, root, label, margin = '150% 0px', className = 'doc-page' }: {
+  doc: PDFDocumentProxy; no: number; width: number; ratio: number; root: HTMLElement | null;
+  label?: string;
+  /** Наскільки заздалегідь малювати, поза видимим. */
+  margin?: string;
+  className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
@@ -195,12 +299,12 @@ function PageView({ doc, no, width, ratio, root, label }: {
 
   useEffect(() => {
     const el = box.current;
-    if (!el) return;
-    // Малюємо заздалегідь на півтора екрана вгору й униз, щоб під час гортання сторінки вже були.
-    const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { root, rootMargin: '150% 0px' });
+    if (!el || !root) return;
+    // Сторінки малюємо заздалегідь на півтора екрана вгору й униз, щоб під час гортання вони вже були.
+    const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { root, rootMargin: margin });
     io.observe(el);
     return () => io.disconnect();
-  }, [root]);
+  }, [root, margin]);
 
   useEffect(() => {
     const el = box.current;
@@ -239,7 +343,7 @@ function PageView({ doc, no, width, ratio, root, label }: {
   }, [near, width, doc, no]);
 
   return (
-    <div ref={box} className="doc-page" role="img" aria-label={label}
+    <div ref={box} className={className} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
       style={{ width, height: Math.round(width * (own ?? ratio)) }} />
   );
 }
@@ -248,6 +352,17 @@ function DownloadIcon() {
   return (
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />
+    </svg>
+  );
+}
+
+/** Стовпчик аркушів – «прев'ю сторінок». */
+function PagesIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+      <rect x="4" y="3" width="7" height="8" rx="1.2" />
+      <rect x="4" y="13" width="7" height="8" rx="1.2" />
+      <path d="M14 5h6M14 8h4M14 15h6M14 18h4" strokeLinecap="round" />
     </svg>
   );
 }

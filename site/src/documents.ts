@@ -33,3 +33,13 @@ export function canvasSize(cssWidth: number, ratio: number, dpr: number, maxPixe
 
 /** Кроки масштабу переглядача: 1 – сторінка на всю ширину вікна. */
 export const ZOOM_STEPS = [1, 1.5, 2, 3, 4];
+
+/**
+ * Номер сторінки, який людина ввела в переглядачі: лише цифри, за межами документа – до першої чи останньої.
+ * null – нічого не введено, лишаємося, де були.
+ */
+export function parsePageInput(text: string, total: number): number | null {
+  const digits = text.replace(/\D/g, '');
+  if (!digits || total < 1) return null;
+  return Math.max(1, Math.min(total, Number(digits)));
+}
