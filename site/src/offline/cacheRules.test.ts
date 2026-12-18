@@ -73,4 +73,8 @@ describe('appFileList', () => {
     expect(appFileList(['index.html', 'assets/pdf-Dih.js', 'assets/pdf.worker.min-B5Y.mjs', 'assets/pdf.worker.min-B7U.js', 'assets/index-abc.js']))
       .toEqual(['/assets/index-abc.js', '/index.html']);
   });
+  it('leaves out the HEIC decoder: only the admin photo form needs it, and only online', () => {
+    expect(appFileList(['index.html', 'assets/libheif-C3x.js', 'assets/index-abc.js']))
+      .toEqual(['/assets/index-abc.js', '/index.html']);
+  });
 });

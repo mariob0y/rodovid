@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { drawParams, edgeColor, hasEmptyEdges, MAX_ZOOM, minZoom, moveBy, START_VIEW, turnRight, zoomAt, type CropView } from './photoCrop';
+import { decodeHeif, isHeif, looksLikeHeif } from './heic';
 import { MAX_PHOTO_BYTES, MAX_SOURCE_BYTES, PHOTO_SIZE } from './photoEdit';
 
 /** Більші фото одразу зменшуємо: рамка рухається плавно, а для 512×512 цього з запасом. */
@@ -32,6 +33,8 @@ export function PhotoEditor({ name, hasPhoto, onSave, onClose }: {
   const [frame, setFrame] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Фото відкривається (HEIC розкодовується кілька секунд). */
+  const [opening, setOpening] = useState(false);
   const w = pic?.width ?? 1;
   const h = pic?.height ?? 1;
 
@@ -73,12 +76,15 @@ export function PhotoEditor({ name, hasPhoto, onSave, onClose }: {
   }, [pic]);
 
   const choose = async (file?: File) => {
-    if (!file || busy) return;
+    if (!file || busy || opening) return;
     setError('');
-    if (file.type && !file.type.startsWith('image/')) return setError('Це не фото. Оберіть файл JPG, PNG або WebP.');
+    if (file.type && !file.type.startsWith('image/') && !looksLikeHeif(file)) {
+      return setError('Це не фото. Оберіть файл JPG, PNG, WebP або HEIC.');
+    }
     if (file.size > MAX_SOURCE_BYTES) {
       return setError(`Файл завеликий: ${mb(file.size)} МБ. Оберіть фото до ${mb(MAX_SOURCE_BYTES)} МБ.`);
     }
+    setOpening(true);
     try {
       const next = await loadPicture(file);
       setPic(next);
@@ -86,6 +92,8 @@ export function PhotoEditor({ name, hasPhoto, onSave, onClose }: {
       setView(START_VIEW);
     } catch {
       setError('Не вдалося відкрити це фото. Спробуйте JPG або PNG.');
+    } finally {
+      setOpening(false);
     }
   };
 
@@ -155,10 +163,15 @@ export function PhotoEditor({ name, hasPhoto, onSave, onClose }: {
       onDrop={e => { e.preventDefault(); void choose(e.dataTransfer.files[0]); }}>
       <h2 id="photo-editor-title">{hasPhoto ? 'Замінити фото' : 'Додати фото'}</h2>
       <p className="photo-editor-name">{name}</p>
-      <input ref={input} type="file" accept="image/*" hidden
+      <input ref={input} type="file" accept="image/*,.heic,.heif" hidden
         onChange={e => { void choose(e.target.files?.[0]); e.target.value = ''; }} />
 
-      {pic ? (
+      {opening ? (
+        <div className="loading loading-now photo-opening" role="status">
+          <span className="spinner" aria-hidden="true" />
+          <span>Відкриваю фото…</span>
+        </div>
+      ) : pic ? (
         <>
           <div ref={frameRef} className="crop-frame" tabIndex={0} role="group"
             aria-label="Рамка фото. Стрілки посувають фото, плюс і мінус наближають."
@@ -198,7 +211,7 @@ export function PhotoEditor({ name, hasPhoto, onSave, onClose }: {
       ) : (
         <div className="crop-empty">
           <button type="button" className="round-button" onClick={() => input.current?.click()}>Обрати фото</button>
-          <p>Або перетягніть файл сюди. JPG, PNG чи WebP, до {mb(MAX_SOURCE_BYTES)} МБ.</p>
+          <p>Або перетягніть файл сюди. JPG, PNG, WebP чи HEIC, до {mb(MAX_SOURCE_BYTES)} МБ.</p>
           <p>Сайт сам зменшить фото до {PHOTO_SIZE}×{PHOTO_SIZE} точок.</p>
         </div>
       )}
@@ -206,7 +219,7 @@ export function PhotoEditor({ name, hasPhoto, onSave, onClose }: {
       {error && <p className="photo-editor-error" role="alert">{error}</p>}
       <div className="photo-editor-actions">
         <button type="button" className="round-button" onClick={close} disabled={busy}>Скасувати</button>
-        <button type="button" className="round-button primary-button" onClick={save} disabled={!pic || busy}>
+        <button type="button" className="round-button primary-button" onClick={save} disabled={!pic || busy || opening}>
           {busy ? 'Зберігаю…' : 'Зберегти'}
         </button>
       </div>
@@ -248,7 +261,7 @@ function draw(ctx: CanvasRenderingContext2D, pic: ImageBitmap, view: CropView, s
 
 /** Фото з урахуванням повороту з камери (EXIF), не більше WORK_SIZE по довшому боці. */
 async function loadPicture(file: File): Promise<ImageBitmap> {
-  const full = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const full = await openImage(file);
   const longest = Math.max(full.width, full.height);
   if (longest <= WORK_SIZE) return full;
   const k = WORK_SIZE / longest;
@@ -257,6 +270,18 @@ async function loadPicture(file: File): Promise<ImageBitmap> {
   });
   full.close();
   return small;
+}
+
+/** Спершу браузер сам (Safari вміє й HEIC); не вийшло, а файл – HEIC, то розкодовуємо його тут (heic.ts). */
+async function openImage(file: File): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch (e) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!isHeif(bytes.subarray(0, 64))) throw e;
+    // Поворот уже зроблено в decodeHeif; EXIF вдруге не застосовуємо.
+    return createImageBitmap(await decodeHeif(bytes), { imageOrientation: 'none' });
+  }
 }
 
 /** Колір країв фото за зменшеною копією (досить кількох тисяч точок). */

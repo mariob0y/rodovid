@@ -63,12 +63,13 @@ export function decide(path: string, status: number, account?: boolean): 'keep' 
  * Список файлів сайту для кешу: шляхи від кореня, без карт коду й без демородини (вона потрібна лише без сервера).
  * Без переглядача PDF (assets/pdf…, ~1,8 МБ): документи без інтернету однаково не відкриваються,
  * тож телефон не качає його заздалегідь – лише коли людина відкриє документ.
+ * Так само без розкодовувача HEIC (assets/libheif…, ~3 МБ): він потрібен лише адміну у формі фото, а вона працює лише з інтернетом.
  */
 export function appFileList(names: Iterable<string>): string[] {
   const out = new Set<string>();
   for (const name of names) {
     const path = '/' + name.replace(/\\/g, '/').replace(/^\/+/, '');
-    if (path.endsWith('.map') || path === '/sw.js' || path === '/family-demo.ged' || path.startsWith('/assets/pdf')) continue;
+    if (path.endsWith('.map') || path === '/sw.js' || path === '/family-demo.ged' || path.startsWith('/assets/pdf') || path.startsWith('/assets/libheif')) continue;
     out.add(path);
   }
   return [...out].sort();
