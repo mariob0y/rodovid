@@ -61,6 +61,8 @@ const uk = {
   inCenter: 'У центрі',
   marriageNo: (who: string, n: number, total: number) => `${who}: шлюб ${n} із ${total}`,
   parentsUnknown: 'Батьки невідомі',
+  sharedParent: (sex: string | undefined, who: string) =>
+    `Діти від різних шлюбів, ${sex === 'M' ? 'спільний батько' : sex === 'F' ? 'спільна мати' : 'спільний один із батьків'}${who && `: ${who}`}`,
   notShownMore: (count: number, text: string) => `. Не на схемі ще ${count}: ${text}`,
   notShownTitle: (text: string) => `Не на схемі: ${text}. Натисніть, щоб поставити в центр.`,
 
@@ -220,6 +222,8 @@ const en: Text = {
   inCenter: 'Centre',
   marriageNo: (who, n, total) => `${who}: marriage ${n} of ${total}`,
   parentsUnknown: 'Parents unknown',
+  sharedParent: (sex, who) =>
+    `Children of different marriages, same ${sex === 'M' ? 'father' : sex === 'F' ? 'mother' : 'parent'}${who && `: ${who}`}`,
   notShownMore: (count, text) => `. ${count} more not on the tree: ${text}`,
   notShownTitle: text => `Not on the tree: ${text}. Click to put this person in the centre.`,
 

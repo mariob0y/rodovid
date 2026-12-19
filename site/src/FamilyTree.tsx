@@ -12,6 +12,7 @@ import { HOP_R, lineHops, roundedPath } from './roundedPath';
 import { layoutChain } from './layout/chainLayout';
 import { layoutFamily, type FamilyData } from './layout/familyLayout';
 import { generationLines } from './layout/generationLines';
+import { sharedParentLines } from './layout/sharedParents';
 
 /** Лінії поколінь тягнемо далеко за край схеми, щоб при прокручуванні вони не обривалися. */
 const GEN_LINE_REACH = 100000;
@@ -117,6 +118,12 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
   // Межі поколінь на фоні. Ряди завжди стоять на кратних відстанях від людини в центрі, тож ключ – це
   // положення лінії: коли міняється центр, лінії лишаються на місці, з'являються чи зникають лише крайні.
   const genLines = useMemo(() => generationLines(layout.people.map(p => p.y), GAP_Y).map(y => y - origin.y), [layout, origin]);
+
+  // Діти різних шлюбів: пунктир між точками шлюбів спільного батька чи матері. У стислому ланцюжку зайвий.
+  const halfLines = useMemo(
+    () => (chain ? [] : sharedParentLines(layout.unions, layout.links, (model as unknown as FamilyData).fams)),
+    [layout, chain, model],
+  );
 
   // Стабільні ключі: та сама людина лишається тим самим елементом і може анімуватися.
   const cards = useMemo(() => {
@@ -276,6 +283,16 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
               const lit = onPath(l.childId, f?.husb) || onPath(l.childId, f?.wife)
                 || (!f?.husb && !f?.wife && (f?.children ?? []).some(s => onPath(l.childId, s)));
               return <path key={l.famId + l.childId} className={lit ? 'link-path' : undefined} d={linkPaths[i]} />;
+            })}
+            {halfLines.map(h => {
+              const p = people.get(h.parentId), y = Y(h.y) + UNION_DY;
+              const lit = h.famIds.every(id => famById.get(id)?.children?.some(c => onPath(h.parentId, c)));
+              return (
+                <path key={`half:${h.parentId}:${h.famIds.join()}`} className={`half-link ${sexClass(p?.sex)}${lit ? ' link-path' : ''}`}
+                  d={`M${X(h.x1)},${y} H${X(h.x2)}`}>
+                  <title>{t.sharedParent(p?.sex, p?.firstName?.split(' ')[0] ?? '')}</title>
+                </path>
+              );
             })}
             {/* Точки шлюбу – поверх ліній до дітей, щоб номер не перекреслювався. */}
             {layout.unions.map(u => {

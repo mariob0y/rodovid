@@ -168,6 +168,8 @@ h1 { font-size: 22px; margin: 0; }
 .generation-lines { stroke: var(--generation-line); stroke-width: 1; pointer-events: none; animation: tree-fade .35s backwards; }
 
 .tree-links { fill: none; stroke: var(--line); stroke-width: 2.2; animation: tree-fade .35s .3s backwards; }
+/* Діти різних шлюбів однієї людини: пунктир кольору спільного батька чи матері. */
+.tree-links .half-link { stroke: var(--accent); stroke-width: 2.6; stroke-dasharray: 6 4; }
 .tree-links .union-dot { fill: var(--card); stroke: var(--line); stroke-width: 2; }
 .tree-links .union-no {
   fill: var(--text-soft); stroke: none; font-size: 11px; font-weight: 700;
