@@ -65,7 +65,35 @@ function serviceWorker(): Plugin {
   }
 }
 
+/**
+ * Розкодувальники pdf.js для шарів у форматах CCITT, JBIG2 і JPEG 2000: у сканах ними бувають збережені самі літери.
+ * pdf.js бере їх за адресою <wasmUrl><назва файлу> (DocumentViewer.tsx), тому назви без хешу, а в папці – версія.
+ * Папка починається з assets/pdf, тож service worker її не зберігає (appFileList у cacheRules.ts).
+ */
+function pdfDecoders(): Plugin {
+  const dir = fileURLToPath(new URL('./node_modules/pdfjs-dist/', import.meta.url))
+  const names = ['jbig2_nowasm_fallback.js', 'openjpeg_nowasm_fallback.js']
+  const base = async () => `assets/pdf-${(JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as { version: string }).version}/`
+  return {
+    name: 'rodovid-pdf-decoders',
+    async generateBundle() {
+      for (const name of names) this.emitFile({ type: 'asset', fileName: await base() + name, source: await readFile(join(dir, 'wasm', name)) })
+    },
+    async configureServer(server) {
+      const prefix = '/' + await base()
+      server.middlewares.use((req, res, next) => {
+        const name = names.find(n => req.url?.split('?')[0] === prefix + n)
+        if (!name) return next()
+        readFile(join(dir, 'wasm', name)).then(js => {
+          res.setHeader('Content-Type', 'text/javascript; charset=utf-8')
+          res.end(js)
+        }, next)
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), localFamily(), serviceWorker()],
+  plugins: [react(), localFamily(), pdfDecoders(), serviceWorker()],
 })

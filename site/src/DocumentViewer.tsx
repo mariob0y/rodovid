@@ -105,8 +105,11 @@ export function DocumentViewer({ url, title, fileName, initialPage, onClose }: {
           rangeChunkSize: 512 * 1024,
           disableAutoFetch: true,
           disableStream: true,
-          // Скани – звичайні JPEG; WebAssembly-декодерам потрібен дозвіл у CSP, а він тут зайвий.
+          // Більшість сканів – звичайні JPEG, але літери бувають окремим шаром CCITT, JBIG2 чи JPEG 2000. Без розкодувальника
+          // pdf.js мовчки пропускає такий шар. WebAssembly потребує дозволу в CSP, тому беремо варіант на JavaScript
+          // (pdfDecoders у vite.config.ts).
           useWasm: false,
+          wasmUrl: new URL(`/assets/pdf-${pdfjs.version}/`, location.href).href,
         });
         return task.promise;
       })
