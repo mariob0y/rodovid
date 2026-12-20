@@ -1,7 +1,8 @@
 /**
  * Посилання в тексті приміток. У файлі родича чи джерело позначено номером запису в дужках: «Батько Ганни (I12)»,
  * «народився 5.03.1803 (S4, арк. 6)» – так номер не застаріє, коли змінять ім'я чи назву. На екрані й у друку номерів
- * немає: ім'я перед номером стає посиланням на картку, а замість джерела стоїть його коротка назва (`1 ABBR`).
+ * немає: ім'я перед номером стає посиланням на картку, а замість джерела стоїть його коротка назва (`1 ABBR`), теж
+ * посиланням. Якщо речення вже назвало джерело словами («за вступом до родоводу (S2)»), посиланням стають ці слова.
  * Чисті функції: без React і DOM.
  */
 export interface NoteNames {
@@ -10,8 +11,8 @@ export interface NoteNames {
   /** I1 → усі імена людини (за народженням, після шлюбу…), без скісних рисок. */
   people: Map<string, string[]>;
 }
-/** Шматок примітки: звичайний текст або ім'я родича, на яке можна натиснути. */
-export type NotePart = string | { person: string; text: string };
+/** Шматок примітки: звичайний текст, ім'я родича чи назва джерела, на які можна натиснути. */
+export type NotePart = string | { person: string; text: string } | { source: string; text: string };
 
 const LINE = /^\s*(\d+)\s+(?:@([^@]+)@\s+)?(\S+)(?: (.*))?$/;
 
@@ -60,10 +61,20 @@ function nameStart(text: string, names: string[]): number {
   }
   return start;
 }
-/** Чи назву джерела щойно сказано словами (в самій примітці, не підставлено нами): «за вступом до родоводу (S2)». */
-function alreadyNamed(text: string, title: string): boolean {
-  const near = text.slice(-100).match(WORD) ?? [];
-  return (title.match(WORD) ?? []).every(w => near.some(n => sameWord(w, n)));
+/**
+ * Чи назву джерела щойно сказано словами (в самій примітці, не підставлено нами): «за вступом до родоводу (S2)».
+ * Повертає, з якого місця тексту починаються ці слова; -1 – не сказано.
+ */
+function namedAt(text: string, title: string): number {
+  const from = Math.max(0, text.length - 100);
+  const near = [...text.slice(from).matchAll(WORD)];
+  let start = Infinity;
+  for (const w of title.match(WORD) ?? []) {
+    const hit = near.filter(n => sameWord(w, n[0])).pop();
+    if (!hit) return -1;
+    start = Math.min(start, from + hit.index);
+  }
+  return Number.isFinite(start) ? start : -1;
 }
 
 const depth = (text: string) => [...text].reduce((d, c) => (c === '(' ? d + 1 : c === ')' ? Math.max(0, d - 1) : d), 0);
@@ -94,8 +105,20 @@ export function noteParts(text: string, names: NoteNames): NotePart[] {
       const name = start < 0 ? person[0] : head.slice(start);
       if (start < 0) { out.push(before, { person: id, text: name }); before = ''; }
       else { out.push(head.slice(0, start), { person: id, text: name }); before = rest.slice(head.length); }
-    } else if (gap.includes('(') && alreadyNamed(text.slice(0, m.index), source!)) before = drop();
-    else before += source!;
+      continue;
+    }
+    const named = gap.includes('(') ? namedAt(head, source!) : -1;
+    if (named >= 0) {
+      // Посиланням стають слова, якими речення назвало джерело.
+      const rest = drop();
+      out.push(head.slice(0, named), { source: id, text: head.slice(named) });
+      before = rest.slice(head.length);
+    } else if (gap.includes('(') && namedAt(text.slice(0, m.index), source!) >= 0) {
+      before = drop(); // назву сказано раніше, і ці слова вже стали посиланням на родича
+    } else {
+      out.push(before, { source: id, text: source! });
+      before = '';
+    }
   }
   out.push(before + text.slice(at));
   return out.filter(p => p !== '');

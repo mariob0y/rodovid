@@ -54,7 +54,7 @@ describe('readExtras', () => {
       '1 BIRT', '2 SOUR @S9@', '0 @S9@ SOUR', '1 TITL Метрична книга', '0 TRLR',
     ].join('\r\n');
     expect(readExtras(ged).get('I1')).toEqual({
-      marriedNames: ['Шевченко'], sources: [{ title: 'Метрична книга', links: [] }], documents: [], pedigree: {},
+      marriedNames: ['Шевченко'], sources: [{ id: 'S9', title: 'Метрична книга', links: [], documents: [] }], documents: [], pedigree: {},
       dates: { BIRT: '' }, died: false, facts: [], metrics: [],
     });
   });
@@ -70,7 +70,7 @@ describe('readExtras', () => {
       '0 TRLR',
     ].join('\n');
     expect(readExtras(ged).get('I1')?.sources).toEqual([{
-      title: 'Вигадана стаття',
+      id: 'S1', title: 'Вигадана стаття', documents: [],
       links: [
         { url: 'https://example.org/stattia/?a=1', archive: false },
         { url: 'https://web.archive.org/web/20260101000000/https://example.org/stattia/?a=1', archive: true },
@@ -106,6 +106,8 @@ describe('readExtras', () => {
     ]);
     expect(e.get('I2')?.documents.map(d => d.file)).toEqual(['docs/sprava.pdf', 'docs/obkladynka.PDF']);
     expect(e.get('I1')?.sources.map(s => s.title)).toEqual(['Метрична книга', 'Особова справа Івана Вигаданого', 'Ще одна копія']);
+    // Примітка може відкрити скан джерела: у списку джерел є його PDF (з аркушем цієї людини).
+    expect(e.get('I1')?.sources.map(s => s.documents.map(d => d.file))).toEqual([['metryka.pdf', 'docs/bez-nazvy'], ['docs/sprava.pdf', 'docs/obkladynka.PDF'], ['docs/sprava.pdf']]);
   });
   it('дати народження й смерті як у файлі: перша подія, і смерть без дати', () => {
     const ged = [

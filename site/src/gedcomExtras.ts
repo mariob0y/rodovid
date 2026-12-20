@@ -9,9 +9,13 @@ export interface SourceLink {
   archive: boolean;
 }
 export interface SourceInfo {
+  /** Номер запису джерела без @ (S1): на нього посилаються примітки. */
+  id: string;
   title: string;
   /** Інтернет-адреси з приміток джерела (NOTE) чи поля WWW. */
   links: SourceLink[];
+  /** PDF цього джерела (з аркушем для цієї людини, якщо вказано). */
+  documents: DocumentInfo[];
 }
 
 /**
@@ -237,8 +241,11 @@ export function readExtras(text: string): Map<string, PersonExtras> {
     result.set(id, {
       marriedNames: [...new Set(p.married.filter(Boolean))],
       sources: sourceIds.flatMap(s => {
-        const title = titles.get(s);
-        return title ? [{ title, links: links.get(s) ?? [] }] : [];
+        const title = titles.get(s), page = pageOf(p, s);
+        return title ? [{
+          id: s.slice(1, -1), title, links: links.get(s) ?? [],
+          documents: documentsOf(s).map(d => documents.get(d.file) ?? (page ? { ...d, page } : d)),
+        }] : [];
       }),
       documents: [...documents.values()],
       pedigree: p.pedigree,

@@ -275,12 +275,16 @@ h1 { font-size: 22px; margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .panel-fold summary svg, .panel-fold::details-content { transition: none; }
 }
-.panel-note { margin: 0 0 8px; white-space: pre-line; }
-.note-person {
-  display: inline; padding: 11px 0; border: 0; background: none; color: var(--focus); font: inherit; font-weight: 600;
+/* Посилання в примітках високі (44 пікселі), тож рядки розсунуто, щоб посилання сусідніх рядків не перекривали одне одного. */
+.panel-note { margin: 0 0 8px; white-space: pre-line; line-height: 1.75; }
+.note-link {
+  display: inline; padding: 8px 0; margin: -8px 0; border: 0; background: none; color: var(--focus); font: inherit; font-weight: 600;
   text-align: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
 }
-.note-person:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.note-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.panel-sources li { scroll-margin: 80px; border-radius: 6px; transition: background-color 0.4s; }
+.panel-sources li:focus { outline: none; }
+.panel-sources li.source-lit { background: color-mix(in srgb, var(--focus) 28%, transparent); }
 .panel-sources { margin: 0; padding-left: 20px; }
 .panel-sources li + li { margin-top: 8px; }
 .source-link {

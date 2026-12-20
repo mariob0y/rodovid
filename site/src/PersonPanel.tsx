@@ -61,6 +61,13 @@ export function PersonPanel({ model, extras, id, centerId, shown, noteNames, onS
   const [metric, setMetric] = useState<{ id: string; record: MetricRecord | null } | null>(null);
   /** Відкритий документ (і чия це картка: інша людина – документ закривається). */
   const [doc, setDoc] = useState<{ id: string; info: DocumentInfo } | null>(null);
+  /** Джерело, на яке щойно натиснули в примітці: його рядок у «Джерелах» коротко підсвічено. */
+  const [lit, setLit] = useState<string | null>(null);
+  useEffect(() => {
+    if (!lit) return;
+    const timer = setTimeout(() => setLit(null), 2500);
+    return () => clearTimeout(timer);
+  }, [lit]);
   // Нова людина: читач екрана й клавіатура починають з її імені, а панель – згори.
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -91,6 +98,16 @@ export function PersonPanel({ model, extras, id, centerId, shown, noteNames, onS
     if (extras.repression.cases.length) facts.push([t.caseFile, extras.repression.cases.map(c => c.ref).join('; ')]);
   }
   const years = lifespan(i.birth, i.death, lang);
+  const sourceOf = (sid: string) => extras?.sources.find(s => s.id === sid);
+  /** Натиск на джерело в примітці: є скан PDF – відкрити його, інакше показати джерело в «Джерелах» (там і посилання). */
+  const openSource = (sid: string) => {
+    const pdf = sourceOf(sid)?.documents.find(d => documentUrl(d.file));
+    if (pdf && documents === 'online') { setDoc({ id, info: pdf }); return; }
+    const row = document.getElementById(`source-${sid}`);
+    row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row?.focus({ preventScroll: true });
+    setLit(sid);
+  };
 
   return (
     <aside className="person-panel" aria-label={t.personCard}>
@@ -233,8 +250,12 @@ export function PersonPanel({ model, extras, id, centerId, shown, noteNames, onS
           {i.notes.map((n, k) => (
             <p key={k} className="panel-note">
               {noteParts(n, noteNames).map((p, j) => (typeof p === 'string' ? p
-                : p.person === id ? p.text
-                  : <button key={j} type="button" className="note-person" onClick={() => onSelect(p.person)}>{p.text}</button>))}
+                : 'source' in p
+                  ? sourceOf(p.source)
+                    ? <button key={j} type="button" className="note-link" onClick={() => openSource(p.source)}>{p.text}</button>
+                    : p.text
+                  : p.person === id ? p.text
+                    : <button key={j} type="button" className="note-link" onClick={() => onSelect(p.person)}>{p.text}</button>))}
             </p>
           ))}
         </Section>
@@ -243,7 +264,7 @@ export function PersonPanel({ model, extras, id, centerId, shown, noteNames, onS
         <Section title={t.sources}>
           <ul className="panel-sources">
             {extras.sources.map(s => (
-              <li key={s.title}>
+              <li key={s.id} id={`source-${s.id}`} tabIndex={-1} className={lit === s.id ? 'source-lit' : undefined}>
                 {s.title}
                 {s.links.map(l => (
                   // Посилання відкривається лише з натиску людини, у новій вкладці; сайт сам нічого не завантажує.
