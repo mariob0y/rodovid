@@ -1,7 +1,7 @@
 /* Кольори теми. Денна – за замовчуванням, нічна вмикається через data-theme="dark" на <html> (див. theme.ts). */
 :root {
   color-scheme: light;
-  font-family: system-ui, sans-serif;
+  font-family: 'PT Serif', Georgia, 'Times New Roman', serif;
   --bg: #f6f4ef;
   --header-bg: #fffdf9;
   --text: #22262e;
@@ -668,3 +668,5 @@ h1 { font-size: 22px; margin: 0; }
   .doc-download { padding: 0; }
   .doc-download-text { display: none; }
 }
+/* Кнопки й поля браузер малює своїм шрифтом; тут вони беруть шрифт сайту. */
+button, input, select, textarea { font-family: inherit; }

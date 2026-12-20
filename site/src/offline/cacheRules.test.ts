@@ -70,11 +70,13 @@ describe('appFileList', () => {
       .toEqual(['/assets/index-abc.js', '/icon-192.png', '/index.html']);
   });
   it('leaves out the PDF viewer: it is large and only needed online', () => {
-    expect(appFileList(['index.html', 'assets/pdf-Dih.js', 'assets/pdf.worker.min-B5Y.mjs', 'assets/pdf.worker.min-B7U.js', 'assets/index-abc.js']))
+    expect(appFileList(['index.html', 'assets/pdf-Dih.js', 'assets/pdf-6.5.438/jbig2_nowasm_fallback.js', 'assets/pdf.worker.min-B5Y.mjs', 'assets/pdf.worker.min-B7U.js', 'assets/index-abc.js']))
       .toEqual(['/assets/index-abc.js', '/index.html']);
   });
   it('leaves out the HEIC decoder: only the admin photo form needs it, and only online', () => {
     expect(appFileList(['index.html', 'assets/libheif-C3x.js', 'assets/index-abc.js']))
       .toEqual(['/assets/index-abc.js', '/index.html']);
+    expect(appFileList(['assets/pt-serif-cyrillic-400-normal-B.woff2', 'assets/pt-serif-cyrillic-400-normal-C.woff']))
+      .toEqual(['/assets/pt-serif-cyrillic-400-normal-B.woff2']);
   });
 });
