@@ -2,6 +2,7 @@ import { gedcomToModel } from 'topola/gedcom';
 import { MONTH_NAMES } from '../dateEdit';
 import { formatDate, lifespan } from '../dates';
 import { readExtras, type PersonExtras } from '../gedcomExtras';
+import { noteText, readNoteNames } from '../noteRefs';
 import { bySex } from '../personText';
 
 /**
@@ -130,6 +131,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 export function familyBook(ged: string, options: BookOptions): string {
   const model = gedcomToModel(ged);
   const extras = readExtras(ged);
+  const noteNames = readNoteNames(ged);
   const plan = planBook(model);
   const people = new Map(model.indis.map(i => [i.id, i]));
   const ext = (id: string): PersonExtras | undefined => extras.get(id);
@@ -177,7 +179,7 @@ export function familyBook(ged: string, options: BookOptions): string {
     return `<article class="person ${sexClass(p)}" id="p-${esc(p.id)}">
 <div class="person-head">${photo(p)}<div><div class="role">${role}</div><div class="name">${nameHtml(p)}</div></div></div>
 <dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-${notes.length ? `<div class="notes">${notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}
+${notes.length ? `<div class="notes">${notes.map(n => `<p>${esc(noteText(n, noteNames))}</p>`).join('')}</div>` : ''}
 </article>`;
   };
   /** Короткий рядок: людина розписана в іншій сім'ї. */
@@ -216,7 +218,7 @@ ${notes.length ? `<div class="notes">${notes.map(n => `<p>${esc(n)}</p>`).join('
 <div class="couple">${spouses[0]}${phone ? '' : spouses[1] ?? ''}</div></div>
 ${phone && spouses[1] ? `<div class="couple">${spouses[1]}</div>` : ''}
 ${marriage ? `<p class="marriage">Шлюб: ${marriage}</p>` : ''}
-${(f.notes ?? []).map(n => `<p class="fam-note">${esc(n)}</p>`).join('')}
+${(f.notes ?? []).map(n => `<p class="fam-note">${esc(noteText(n, noteNames))}</p>`).join('')}
 ${kids.length ? children : '<p class="no-children">Дітей у родоводі не записано.</p>'}
 </section>`;
   };

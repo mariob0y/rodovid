@@ -12,6 +12,7 @@ import type { EventTag } from './dateEdit';
 import { MetricEditor } from './MetricEditor';
 import { MetricRecords } from './MetricRecords';
 import type { MetricRecord } from './metrics';
+import { noteParts, type NoteNames } from './noteRefs';
 import { PhotoEditor } from './PhotoEditor';
 import { PhotoViewer } from './PhotoViewer';
 import { fullName as nameOf, sexClass } from './personText';
@@ -22,12 +23,14 @@ type Person = Model['indis'][number];
 type Event = Person['birth'];
 
 /** Картка людини: збоку на комп'ютері, знизу на телефоні (див. index.css). */
-export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFocus, onCompare, onSavePhoto, onSaveDates, onSaveMetric, documents = 'none', onClose }: {
+export function PersonPanel({ model, extras, id, centerId, shown, noteNames, onSelect, onFocus, onCompare, onSavePhoto, onSaveDates, onSaveMetric, documents = 'none', onClose }: {
   model: Model; extras?: PersonExtras; id: string;
   /** Людина в центрі дерева: під іменем пишемо, ким їй доводиться ця людина. */
   centerId: string;
   /** Хто зараз на схемі. */
   shown: Set<string>;
+  /** Що показувати в примітках замість номерів записів (noteRefs.ts). */
+  noteNames: NoteNames;
   onSelect: (id: string) => void; onFocus: (id: string) => void;
   /** Відкрити «Ким доводиться» від цієї людини. */
   onCompare: (id: string) => void;
@@ -227,7 +230,13 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
 
       {!!i.notes?.length && (
         <Section title={t.notes}>
-          {i.notes.map((n, k) => <p key={k} className="panel-note">{n}</p>)}
+          {i.notes.map((n, k) => (
+            <p key={k} className="panel-note">
+              {noteParts(n, noteNames).map((p, j) => (typeof p === 'string' ? p
+                : p.person === id ? p.text
+                  : <button key={j} type="button" className="note-person" onClick={() => onSelect(p.person)}>{p.text}</button>))}
+            </p>
+          ))}
         </Section>
       )}
       {!!extras?.sources.length && (

@@ -10,6 +10,7 @@ import { formatSavedAt } from './dates';
 import { mediaFiles, NoGedcomError, packGedcom, unpackGedcom, zipName } from './gedPackage';
 import { FamilyTree } from './FamilyTree';
 import { readExtras, readNotes, type PersonExtras } from './gedcomExtras';
+import { noteText, readNoteNames } from './noteRefs';
 import { LangContext, TEXT, useLangState } from './i18n';
 import { KinshipPanel } from './KinshipPanel';
 import { Loading } from './Loading';
@@ -69,6 +70,8 @@ export default function App() {
     () => (model && lang === 'en' ? latinFamily(model, extras) : { model, extras }),
     [model, extras, lang],
   );
+  /** Назви джерел та імена родичів, які стають у примітках замість номерів. */
+  const noteNames = useMemo(() => readNoteNames(source?.text ?? ''), [source]);
   const near = useMemo(
     () => (view.model && path && pathView === 'near' ? closestChainTree(view.model, path) : undefined),
     [view, path, pathView],
@@ -364,7 +367,8 @@ export default function App() {
           // Друк нащадків людини в центрі. Українською, як звичні паперові родоводи: з початкового файлу, не з англійського вигляду.
           // Примітки читаємо з тексту файлу лише в момент друку.
           onPrint={model && source ? () => {
-            const html = descendantsHtml(model, extras, focusId, readNotes(source.text));
+            const html = descendantsHtml(model, extras, focusId,
+              new Map([...readNotes(source.text)].map(([id, list]) => [id, list.map(n => noteText(n, noteNames))])));
             if (html) printHtml(html);
           } : undefined}
           printName={view?.model ? nameOf(view.model.indis.find(i => i.id === focusId), t.unknownName) : undefined}
@@ -442,7 +446,7 @@ export default function App() {
               onSwap={() => { if (kin.to) { setKin({ from: kin.to, to: kin.from }); setPath(null); } }}
               onShow={chain => { setPath(chain); setPathView('tree'); setFocusId(bestFocus(view.model as unknown as FamilyData, chain)); }} />
           ) : selectedId && (
-            <PersonPanel model={view.model} extras={view.extras.get(selectedId)} id={selectedId} centerId={focusId} shown={shown}
+            <PersonPanel model={view.model} extras={view.extras.get(selectedId)} id={selectedId} centerId={focusId} shown={shown} noteNames={noteNames}
               onSelect={setSelectedId} onFocus={setFocusId} onClose={() => setSelectedId(null)}
               onCompare={id => setKin({ from: id, to: null })}
               onSavePhoto={editable ? savePhoto : undefined}
