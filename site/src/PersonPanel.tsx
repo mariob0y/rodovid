@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { gedcomToModel } from 'topola/gedcom';
 import { formatDate, lifespan } from './dates';
 import type { DocumentInfo, PersonExtras } from './gedcomExtras';
-import { documentFileName, documentUrl } from './documents';
+import { documentFileName, documentUrl, hostOf, pdfPageOf } from './documents';
 import { DocumentViewer } from './DocumentViewer';
 import { useLang, useText } from './i18n';
 import { photoUrl } from './photo';
@@ -190,7 +190,10 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
                 <button type="button" className="doc-open" disabled={documents === 'offline'}
                   onClick={() => setDoc({ id, info: d })} aria-label={t.documentOf(d.title)}>
                   <DocumentIcon />
-                  <span>{d.title}</span>
+                  <span className="doc-open-text">
+                    <span>{d.title}</span>
+                    {d.page && <span className="doc-open-page">{d.page}</span>}
+                  </span>
                 </button>
               </li>
             ))}
@@ -199,7 +202,7 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
       )}
       {doc?.id === id && documents === 'online' && documentUrl(doc.info.file) && (
         <DocumentViewer url={documentUrl(doc.info.file)!} title={doc.info.title} fileName={documentFileName(doc.info.file)}
-          onClose={() => setDoc(null)} />
+          initialPage={pdfPageOf(doc.info.page)} onClose={() => setDoc(null)} />
       )}
 
       {!!i.notes?.length && (
@@ -226,11 +229,6 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
       )}
     </aside>
   );
-}
-
-/** Для підпису посилання: «localhistory.org.ua», «web.archive.org». */
-function hostOf(url: string): string {
-  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
 }
 
 function DocumentIcon() {

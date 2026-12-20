@@ -25,6 +25,8 @@ export interface DocumentInfo {
   file: string;
   /** Назва документа, а без неї – назва джерела. */
   title: string;
+  /** Аркуш чи сторінка для цієї людини (з `PAGE` під `SOUR`), якщо вказано. */
+  page?: string;
 }
 
 /** Архівна справа репресованої людини. */
@@ -32,6 +34,19 @@ export interface CaseFile {
   /** Номер і архів так, як записано: «П-100, Вигаданий архів». */
   ref: string;
   /** Скани PDF: документи джерел, на які посилається цей запис (`2 SOUR` під FACT). Порожньо – справи ще немає. */
+  documents: DocumentInfo[];
+}
+
+/** Ешелон, яким вивезли репресовану людину: з ешелонного списку, на який посилається запис «Репресовано». */
+export interface Echelon {
+  number: string;
+  /** Рік у дужках з назви джерела; порожньо, якщо його там немає. */
+  year: string;
+  /** Де зберігається список (`1 PUBL` джерела); порожньо, якщо не вказано. */
+  archive: string;
+  /** Де в списку записана людина (аркуш, №, сторінка PDF – з `PAGE` під `SOUR`), якщо вказано. */
+  page?: string;
+  /** Скани PDF списку. */
   documents: DocumentInfo[];
 }
 
@@ -50,9 +65,11 @@ export interface Fact {
  * Репресовані: два звичайні записи FACT зі своєю назвою в TYPE, щоб їх розуміли й інші програми (Gramps):
  * `1 FACT Так` → `2 TYPE Репресовано` і `1 FACT П-100, Вигаданий архів` → `2 TYPE Архівна справа` (їх може бути кілька;
  * `2 SOUR` на джерело зі сканом PDF – справа в нас є).
+ * Ешелон – `2 SOUR` під «Репресовано» на джерело, чия назва починається з «Ешелонний список № 12345 (1950)».
  */
 const REPRESSED = /^(репресован|repressed)/i;
 const CASE_FILE = /^(архівна справа|archival file)$/i;
+const ECHELON = /^(?:ешелон\S*(?:\s+список)?|echelon(?:\s+list)?)\s*(?:№|no\.?|#)?\s*(\d+)/i;
 const NO = /^(ні|no|n|false|0)$/i;
 const FACT_TAGS = new Set(['OCCU', 'RESI', 'EDUC', 'RELI', 'TITL', 'NATI', 'PROP', 'FACT', 'EVEN']);
 
@@ -69,8 +86,8 @@ export interface PersonExtras {
   dates: { BIRT?: string; DEAT?: string };
   /** Чи є запис про смерть (зокрема `1 DEAT Y` без дати). */
   died: boolean;
-  /** Людина репресована: справи – номер і архів, порожньо, якщо справа невідома. */
-  repression?: { cases: CaseFile[] };
+  /** Людина репресована: справи – номер і архів; ешелони. Порожньо, якщо справа чи ешелон невідомі. */
+  repression?: { cases: CaseFile[]; echelons: Echelon[] };
   /** Професія, проживання, освіта та інші записи, у порядку файлу. */
   facts: Fact[];
 }
@@ -82,6 +99,7 @@ const ARCHIVES = /^https?:\/\/(web\.archive\.org|archive\.(org|today|ph|is|li|md
 
 export function readExtras(text: string): Map<string, PersonExtras> {
   const titles = new Map<string, string>();
+  const places = new Map<string, string>(); // PUBL джерела: архів, фонд, справа
   const links = new Map<string, SourceLink[]>();
   type Media = { file?: string; form?: string; title?: string };
   /** Файли, прикріплені до джерел: прямо (`1 OBJE` + FILE) чи посиланням `1 OBJE @O1@`. */
@@ -90,13 +108,14 @@ export function readExtras(text: string): Map<string, PersonExtras> {
   let media: Media | undefined; // OBJE, під яким ми зараз (у джерелі – рівень 1, окремий запис – рівень 0)
   let mediaLevel = 0;
   type Raw = {
-    married: string[]; sourceIds: string[]; pedigree: Record<string, string>;
+    married: string[]; sourceIds: string[]; sourcePages: Map<string, string[]>; pedigree: Record<string, string>;
     dates: { BIRT?: string; DEAT?: string }; died: boolean; facts: Fact[];
   };
   const people = new Map<string, Raw>();
   let indi: Raw | undefined;
   let famc: string | undefined; // FAMC рівня 1, під яким ми зараз
   let source: string | undefined;
+  let citing: { source: string; level: number } | undefined; // SOUR усередині INDI, під яким читаємо PAGE
   let inSourceNote = false;
   let name: string | undefined; // NAME рівня 1, під яким ми зараз
   let event: 'BIRT' | 'DEAT' | undefined; // перша подія такого типу, під якою ми зараз
@@ -108,8 +127,8 @@ export function readExtras(text: string): Map<string, PersonExtras> {
     if (!m) continue;
     const level = Number(m[1]), xref = m[2], tag = m[3].toUpperCase(), value = (m[4] ?? '').trim();
     if (level === 0) {
-      indi = undefined; source = undefined; name = undefined; famc = undefined; fact = undefined; media = undefined;
-      if (tag === 'INDI' && xref) people.set(xref.slice(1, -1), (indi = { married: [], sourceIds: [], pedigree: {}, dates: {}, died: false, facts: [] }));
+      indi = undefined; source = undefined; citing = undefined; name = undefined; famc = undefined; fact = undefined; media = undefined;
+      if (tag === 'INDI' && xref) people.set(xref.slice(1, -1), (indi = { married: [], sourceIds: [], sourcePages: new Map(), pedigree: {}, dates: {}, died: false, facts: [] }));
       if (tag === 'SOUR' && xref) source = xref;
       if (tag === 'OBJE' && xref) { mediaRecords.set(xref, (media = {})); mediaLevel = 0; }
       continue;
@@ -126,6 +145,7 @@ export function readExtras(text: string): Map<string, PersonExtras> {
     if (media && level > mediaLevel && level <= mediaLevel + 2 && tag === 'FORM' && !media.form) media.form = value;
     if (media && level > mediaLevel && level <= mediaLevel + 2 && tag === 'TITL' && !media.title) media.title = value;
     if (source && level === 1 && tag === 'TITL') titles.set(source, value);
+    if (source && level === 1 && tag === 'PUBL') places.set(source, value);
     // Адреси шукаємо в NOTE/WWW джерела, разом із продовженнями (CONT – новий рядок; CONC – той самий рядок, і
     // переносу всередині адреси не розпізнаємо, тож адреса має бути в одному рядку).
     if (source && level === 1) inSourceNote = tag === 'NOTE' || tag === 'WWW';
@@ -136,6 +156,12 @@ export function readExtras(text: string): Map<string, PersonExtras> {
       links.set(source, list);
     }
     if (!indi) continue;
+    if (citing && level <= citing.level) citing = undefined;
+    if (citing && level === citing.level + 1 && tag === 'PAGE' && value) {
+      const list = indi.sourcePages.get(citing.source) ?? [];
+      if (!list.includes(value)) list.push(value);
+      indi.sourcePages.set(citing.source, list);
+    }
     if (level === 1) {
       name = tag === 'NAME' ? value : undefined;
       famc = tag === 'FAMC' && /^@[^@]+@$/.test(value) ? value.slice(1, -1) : undefined;
@@ -159,7 +185,10 @@ export function readExtras(text: string): Map<string, PersonExtras> {
     if (famc && level === 2 && tag === 'PEDI' && value.toLowerCase() !== 'birth') indi.pedigree[famc] = value.toLowerCase();
     if (name !== undefined && level === 2 && tag === 'TYPE' && value.toLowerCase() === 'married') indi.married.push(surname(name));
     if (name !== undefined && level === 2 && tag === '_MARNM') indi.married.push(value.replace(/\//g, '').trim());
-    if (tag === 'SOUR' && /^@[^@]+@$/.test(value)) indi.sourceIds.push(value);
+    if (tag === 'SOUR' && /^@[^@]+@$/.test(value)) {
+      indi.sourceIds.push(value);
+      citing = { source: value, level };
+    }
   }
 
   /** PDF джерела: лише файли всередині media/ (зовнішніх адрес сайт не відкриває). */
@@ -171,19 +200,36 @@ export function readExtras(text: string): Map<string, PersonExtras> {
     return [{ file, title }];
   });
 
-  const repressionOf = (facts: Fact[]): PersonExtras['repression'] =>
-    facts.some(f => REPRESSED.test(f.type ?? '') && !NO.test(f.value))
-      ? {
-        cases: facts.filter(f => CASE_FILE.test(f.type ?? '') && f.value)
-          .map(f => ({ ref: f.value, documents: [...new Set(factSources.get(f))].flatMap(documentsOf) })),
-      }
-      : undefined;
+  const pageOf = (p: Raw, s: string) => (p.sourcePages.get(s) ?? []).join('; ');
+
+  const repressionOf = (p: Raw): PersonExtras['repression'] => {
+    const marks = p.facts.filter(f => REPRESSED.test(f.type ?? '') && !NO.test(f.value));
+    if (!marks.length) return undefined;
+    return {
+      cases: p.facts.filter(f => CASE_FILE.test(f.type ?? '') && f.value)
+        .map(f => ({ ref: f.value, documents: [...new Set(factSources.get(f))].flatMap(documentsOf) })),
+      echelons: [...new Set(marks.flatMap(f => factSources.get(f) ?? []))].flatMap(s => {
+        const title = titles.get(s) ?? '', number = ECHELON.exec(title)?.[1];
+        const page = pageOf(p, s);
+        return number
+          ? [{ number, year: title.match(/\((\d{4})\)/)?.[1] ?? '', archive: places.get(s) ?? '', ...(page ? { page } : {}), documents: documentsOf(s) }]
+          : [];
+      }),
+    };
+  };
 
   const result = new Map<string, PersonExtras>();
   for (const [id, p] of people) {
     const sourceIds = [...new Set(p.sourceIds)];
     const documents = new Map<string, DocumentInfo>();
-    for (const d of sourceIds.flatMap(documentsOf)) if (!documents.has(d.file)) documents.set(d.file, d);
+    for (const s of sourceIds) {
+      const page = pageOf(p, s);
+      for (const d of documentsOf(s)) {
+        const prev = documents.get(d.file);
+        if (!prev) documents.set(d.file, page ? { ...d, page } : d);
+        else if (page && !prev.page) prev.page = page;
+      }
+    }
     result.set(id, {
       marriedNames: [...new Set(p.married.filter(Boolean))],
       sources: sourceIds.flatMap(s => {
@@ -194,7 +240,7 @@ export function readExtras(text: string): Map<string, PersonExtras> {
       pedigree: p.pedigree,
       dates: p.dates,
       died: p.died,
-      repression: repressionOf(p.facts),
+      repression: repressionOf(p),
       facts: p.facts.filter(f => f.value || f.place || f.date),
     });
   }

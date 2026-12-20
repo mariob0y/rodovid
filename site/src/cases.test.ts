@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectCases } from './cases';
+import { collectCases, filterPeople } from './cases';
 import { readExtras } from './gedcomExtras';
 
 const person = (id: string, ...cases: string[]) => [`0 @${id}@ INDI`, '1 NAME Хтось /Вигаданий/', '1 FACT Так', '2 TYPE Репресовано', ...cases];
@@ -28,5 +28,40 @@ describe('зведення справ репресованих', () => {
   it('без номера справи – окремо; нерепресовані не входять', () => {
     expect(summary.unknown).toEqual(['I4']);
     expect(summary.people).toEqual(['I1', 'I2', 'I3', 'I4']);
+  });
+});
+
+describe('ешелони репресованих і фільтри', () => {
+  const riding = (id: string, source: string, ...cases: string[]) =>
+    [`0 @${id}@ INDI`, '1 NAME Хтось /Вигаданий/', '1 FACT Так', '2 TYPE Репресовано', `2 SOUR @${source}@`, ...cases];
+  const list = (id: string, number: string, year: string) =>
+    [`0 @${id}@ SOUR`, `1 TITL Ешелонний список № ${number} (${year})`, '1 PUBL Вигаданий архів'];
+  const summary = collectCases(readExtras([
+    ...riding('I1', 'S1', `1 SOUR @S1@`, '2 PAGE Арк. 10, № 1 (с. 4 у PDF)', ...file('Р-1, Архів', 'S9'), ...file('Р-2, Архів')),
+    ...riding('I2', 'S2', ...file('Р-2, Архів')),
+    ...riding('I3', 'S1', `1 SOUR @S1@`, '2 PAGE Арк. 10, № 2 (с. 4 у PDF)'),
+    ...person('I4', ...file('Р-1, Архів', 'S9')),
+    ...person('I5'),
+    ...list('S1', '900', '1950'), ...list('S2', '1000', '1949'), ...pdf('S9', 'справа'), '0 TRLR',
+  ].join('\n')));
+
+  it('ешелони за роком і номером, з родичами й сторінками', () => {
+    expect(summary.echelons).toEqual([
+      { number: '1000', year: '1949', archive: 'Вигаданий архів', people: ['I2'], pages: {}, documents: [] },
+      {
+        number: '900', year: '1950', archive: 'Вигаданий архів', people: ['I1', 'I3'],
+        pages: { I1: 'Арк. 10, № 1 (с. 4 у PDF)', I3: 'Арк. 10, № 2 (с. 4 у PDF)' }, documents: [],
+      },
+    ]);
+    expect(summary.noEchelon).toEqual(['I4', 'I5']);
+  });
+  it('фільтр людей: за справою, за ешелоном і разом', () => {
+    expect(filterPeople(summary, 'all', 'all')).toEqual(['I1', 'I2', 'I3', 'I4', 'I5']);
+    expect(filterPeople(summary, 'have', 'all')).toEqual(['I1', 'I4']);
+    expect(filterPeople(summary, 'missing', 'all')).toEqual(['I1', 'I2']); // I1 має і ту, що є, і ту, якої немає
+    expect(filterPeople(summary, 'unknown', 'all')).toEqual(['I3', 'I5']);
+    expect(filterPeople(summary, 'all', 'known')).toEqual(['I1', 'I2', 'I3']);
+    expect(filterPeople(summary, 'have', 'unknown')).toEqual(['I4']);
+    expect(filterPeople(summary, 'unknown', 'unknown')).toEqual(['I5']);
   });
 });

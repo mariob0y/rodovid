@@ -11,27 +11,55 @@ export interface CaseGroup {
   documents: DocumentInfo[];
 }
 
+/** Один ешелон і всі родичі, яких ним вивезли. */
+export interface EchelonGroup {
+  number: string;
+  /** Рік з назви списку; порожньо, якщо не вказано. */
+  year: string;
+  /** Де зберігається список; порожньо, якщо не вказано. */
+  archive: string;
+  people: string[];
+  /** Де в ешелонному списку записана кожна людина (id → поле `PAGE`: аркуш, №, сторінка PDF). */
+  pages: Record<string, string>;
+  /** Скани PDF ешелонного списку. */
+  documents: DocumentInfo[];
+}
+
 export interface CaseSummary {
   have: CaseGroup[];
   missing: CaseGroup[];
   /** Репресовані, чия справа невідома. */
   unknown: string[];
+  echelons: EchelonGroup[];
+  /** Репресовані, чий ешелон невідомий (зокрема й ті, кого ешелоном не вивозили: у файлі цього не розрізнено). */
+  noEchelon: string[];
   /** Усі репресовані. */
   people: string[];
 }
 
+export const CASE_FILTERS = ['all', 'have', 'missing', 'unknown'] as const;
+export type CaseFilter = typeof CASE_FILTERS[number];
+export const ECHELON_FILTERS = ['all', 'known', 'unknown'] as const;
+export type EchelonFilter = typeof ECHELON_FILTERS[number];
+
+const addDocuments = (to: DocumentInfo[], from: DocumentInfo[]) => {
+  for (const d of from) if (!to.some(x => x.file === d.file)) to.push({ file: d.file, title: d.title });
+};
+
 /**
- * Зведення справ репресованих. Справу впізнаємо за записом «номер, архів» (без огляду на регістр, пробіли й дефіси),
- * тож та сама справа в кількох родичів тут одна. Справа «є», коли хоч в одного з них запис «Архівна справа»
- * посилається на джерело зі сканом PDF.
+ * Зведення справ і ешелонів репресованих. Справу впізнаємо за записом «номер, архів» (без огляду на регістр, пробіли
+ * й дефіси), тож та сама справа в кількох родичів тут одна. Справа «є», коли хоч в одного з них запис «Архівна справа»
+ * посилається на джерело зі сканом PDF. Ешелон – за номером.
  */
 export function collectCases(extras: Map<string, PersonExtras>): CaseSummary {
   const groups = new Map<string, CaseGroup>();
-  const unknown: string[] = [], people: string[] = [];
+  const trains = new Map<string, EchelonGroup>();
+  const unknown: string[] = [], noEchelon: string[] = [], people: string[] = [];
   for (const [id, e] of extras) {
     if (!e.repression) continue;
     people.push(id);
     if (!e.repression.cases.length) unknown.push(id);
+    if (!e.repression.echelons.length) noEchelon.push(id);
     for (const c of e.repression.cases) {
       const key = c.ref.toLowerCase().replace(/[\s\-–—]/g, '');
       const at = c.ref.indexOf(',');
@@ -41,10 +69,31 @@ export function collectCases(extras: Map<string, PersonExtras>): CaseSummary {
         groups.set(key, g);
       }
       if (!g.people.includes(id)) g.people.push(id);
-      for (const d of c.documents) if (!g.documents.some(x => x.file === d.file)) g.documents.push(d);
+      addDocuments(g.documents, c.documents);
+    }
+    for (const { documents, page, ...train } of e.repression.echelons) {
+      let g = trains.get(train.number);
+      if (!g) trains.set(train.number, (g = { ...train, people: [], pages: {}, documents: [] }));
+      if (!g.people.includes(id)) g.people.push(id);
+      if (page && !g.pages[id]) g.pages[id] = page;
+      addDocuments(g.documents, documents);
     }
   }
   const all = [...groups.values()].sort((a, b) =>
     a.archive.localeCompare(b.archive, 'uk') || a.number.localeCompare(b.number, 'uk', { numeric: true }));
-  return { have: all.filter(g => g.documents.length), missing: all.filter(g => !g.documents.length), unknown, people };
+  const echelons = [...trains.values()].sort((a, b) =>
+    a.year.localeCompare(b.year) || a.number.localeCompare(b.number, 'uk', { numeric: true }));
+  return { have: all.filter(g => g.documents.length), missing: all.filter(g => !g.documents.length), unknown, echelons, noEchelon, people };
+}
+
+/**
+ * Репресовані, які проходять обидва фільтри, у порядку `summary.people`. Хто записаний у двох справах, одна з яких є,
+ * а другої немає, потрапляє і в «є», і в «немає».
+ */
+export function filterPeople(summary: CaseSummary, byCase: CaseFilter, byEchelon: EchelonFilter): string[] {
+  const inCases = (list: CaseGroup[]) => new Set(list.flatMap(g => g.people));
+  const none = new Set(summary.noEchelon);
+  const allowed = byCase === 'all' ? undefined : byCase === 'unknown' ? new Set(summary.unknown) : inCases(summary[byCase]);
+  return summary.people.filter(id =>
+    (!allowed || allowed.has(id)) && (byEchelon === 'all' || none.has(id) === (byEchelon === 'unknown')));
 }

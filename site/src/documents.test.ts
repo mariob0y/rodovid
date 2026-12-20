@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canvasSize, documentFileName, documentUrl, parsePageInput } from './documents';
+import { canvasSize, documentFileName, documentUrl, parsePageInput, pdfPageOf } from './documents';
 
 describe('documentUrl', () => {
   it('points into /media/ with every part of the path encoded', () => {
@@ -45,3 +45,19 @@ describe('parsePageInput', () => {
     expect(parsePageInput('1', 0)).toBeNull();
   });
 });
+
+describe('pdfPageOf', () => {
+  it('reads the PDF page number from archival PAGE notes', () => {
+    expect(pdfPageOf('Арк. 47, № 153 (с. 20 у PDF)')).toBe(20);
+    expect(pdfPageOf('С. 65 у PDF')).toBe(65);
+    expect(pdfPageOf('С. 4–5, 13 у PDF')).toBe(4);
+    expect(pdfPageOf('Fol. 10 (p. 12 in PDF)')).toBe(12);
+  });
+  it('ignores non-PDF folio or book page numbers', () => {
+    expect(pdfPageOf('Арк. 47, № 153')).toBeUndefined();
+    expect(pdfPageOf('с. 419')).toBeUndefined();
+    expect(pdfPageOf('С. 0 у PDF')).toBeUndefined();
+    expect(pdfPageOf(undefined)).toBeUndefined();
+  });
+});
+

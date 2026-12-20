@@ -43,3 +43,20 @@ export function parsePageInput(text: string, total: number): number | null {
   if (!digits || total < 1) return null;
   return Math.max(1, Math.min(total, Number(digits)));
 }
+
+const PDF_PAGE = /(?:с\.|стор\.|p\.|pp\.)\s*(\d+)[^()]*?\bpdf\b/i;
+
+/**
+ * Номер сторінки PDF із поля `PAGE` джерела, наприклад «Арк. 47, № 153 (с. 20 у PDF)» → 20
+ * або «С. 4–5, 13 у PDF» → 4. Ігнорує номери аркушів чи сторінок паперової книги без згадки PDF.
+ */
+export function pdfPageOf(page?: string): number | undefined {
+  if (!page) return undefined;
+  const n = Number(PDF_PAGE.exec(page)?.[1]);
+  return n >= 1 ? n : undefined;
+}
+
+/** Для підпису посилання: «localhistory.org.ua», «web.archive.org». */
+export function hostOf(url: string): string {
+  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
+}

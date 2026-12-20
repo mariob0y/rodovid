@@ -22,10 +22,31 @@ describe('readExtras', () => {
     const extras = readExtras(ged);
     expect(extras.get('I1')?.repression).toEqual({
       cases: [{ ref: 'П-100, Вигаданий архів', documents: [] }, { ref: 'Р-200, Другий архів', documents: [] }],
+      echelons: [],
     });
-    expect(extras.get('I2')?.repression).toEqual({ cases: [] });
+    expect(extras.get('I2')?.repression).toEqual({ cases: [], echelons: [] });
     expect(extras.get('I3')?.repression).toBeUndefined();
     expect(extras.get('I4')?.repression).toBeUndefined();
+  });
+  it('ешелон – лише з ешелонного списку під «Репресовано», і зі сторінкою з PAGE', () => {
+    const ged = [
+      '0 @I1@ INDI', '1 NAME Іван /Вигаданий/', '1 FACT Так', '2 TYPE Репресовано', '2 SOUR @S1@', '2 SOUR @S2@',
+      '1 SOUR @S2@', '2 PAGE Арк. 47, № 153 (с. 20 у PDF)',
+      '0 @I2@ INDI', '1 NAME Ганна /Вигадана/', '1 SOUR @S2@', '1 FACT Так', '2 TYPE Репресовано', '2 SOUR @S1@',
+      '0 @S1@ SOUR', '1 TITL Книга про ешелони № 5',
+      '0 @S2@ SOUR', '1 TITL Ешелонний список № 12345 (1950): вигадані', '1 PUBL Вигаданий архів, спр. 7',
+      '1 OBJE', '2 FILE docs/ешелон.pdf', '3 FORM pdf', '0 TRLR',
+    ].join('\n');
+    const extras = readExtras(ged);
+    expect(extras.get('I1')?.repression?.echelons).toEqual([{
+      number: '12345', year: '1950', archive: 'Вигаданий архів, спр. 7',
+      page: 'Арк. 47, № 153 (с. 20 у PDF)',
+      documents: [{ file: 'docs/ешелон.pdf', title: 'Ешелонний список № 12345 (1950): вигадані' }],
+    }]);
+    expect(extras.get('I1')?.documents).toEqual([{
+      file: 'docs/ешелон.pdf', title: 'Ешелонний список № 12345 (1950): вигадані', page: 'Арк. 47, № 153 (с. 20 у PDF)',
+    }]);
+    expect(extras.get('I2')?.repression?.echelons).toEqual([]);
   });
   it('розуміє _MARNM, CRLF і не плутає TYPE інших записів', () => {
     const ged = [

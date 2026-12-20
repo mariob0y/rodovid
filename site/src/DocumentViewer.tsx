@@ -44,10 +44,12 @@ function useMedia(query: string): boolean {
  * Сторінки беремо із сервера частинами й малюємо лише ті, що поруч із видимими: справа на сотню аркушів
  * не займає ні всього трафіку, ні всієї пам'яті телефона. Прев'ю – так само, лише ті, що видно в смузі.
  */
-export function DocumentViewer({ url, title, fileName, onClose }: {
+export function DocumentViewer({ url, title, fileName, initialPage, onClose }: {
   url: string; title: string;
   /** Назва файлу для «Завантажити». */
   fileName: string;
+  /** Номер сторінки, на якій одразу відкрити документ (з 1). */
+  initialPage?: number;
   onClose: () => void;
 }) {
   const t = useText();
@@ -180,6 +182,15 @@ export function DocumentViewer({ url, title, fileName, onClose }: {
     el.scrollTop = page.offsetTop - PAD;
     setCurrent(no);
   };
+
+  /** Відкриваємо одразу на потрібній сторінці (наприклад, на сторінці родича в ешелонному списку). */
+  const jumpedFor = useRef<PDFDocumentProxy | null>(null);
+  useLayoutEffect(() => {
+    if (!doc || !pageWidth || jumpedFor.current === doc) return;
+    jumpedFor.current = doc;
+    const no = initialPage && initialPage > 1 ? Math.min(doc.numPages, initialPage) : 1;
+    if (no > 1) goTo(no);
+  }, [doc, pageWidth, initialPage]);
 
   const commitTyped = () => {
     const value = typedNow.current;

@@ -319,14 +319,17 @@ h1 { font-size: 22px; margin: 0; }
 .kin-chain .relative { cursor: default; }
 .kin-chain .relative:hover { background: none; }
 
-/* «Справи репресованих» (адмін): на весь екран */
+/* «Справи репресованих» (адмін): на весь екран, тло – таке саме скло, як у переглядачі документа */
 .cases-page {
   width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; box-sizing: border-box; border: 0;
-  background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.4; overflow-y: auto;
+  background: var(--glass); color: var(--text); font-size: 16px; line-height: 1.4; overflow-y: auto;
+  -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
 }
+.cases-page::backdrop { background: transparent; }
 .cases-bar {
   position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--card); border-bottom: 1px solid var(--card-stroke);
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: var(--glass-bar); border-bottom: 1px solid var(--glass-edge); box-shadow: 0 2px 12px var(--card-shadow);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
 .cases-bar h2 { margin: 0; font-size: 22px; outline: none; }
 .cases-body { max-width: 1200px; margin: 0 auto; padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); }
@@ -334,8 +337,17 @@ h1 { font-size: 22px; margin: 0; }
 .cases-stats div { flex: 1 1 130px; display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 10px 14px; border: 1px solid var(--card-stroke); border-radius: 14px; background: var(--card); }
 .cases-stats dt { color: var(--text-muted); }
 .cases-stats dd { margin: 0; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.cases-views { display: flex; gap: 8px; }
+.cases-views, .cases-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cases-views .round-button[aria-pressed='true'] { background: var(--more-bg); color: var(--more-text); border-color: var(--more-bg); }
+.cases-filters { display: grid; gap: 8px; margin-top: 12px; }
+.case-chip {
+  min-height: 44px; padding: 0 14px; border: 1px solid var(--btn-border); border-radius: 22px;
+  background: var(--btn-bg); color: var(--text); font: inherit; cursor: pointer;
+}
+.case-chip:hover { background: var(--btn-hover); }
+.case-chip:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.case-chip[aria-pressed='true'] { background: var(--btn-hover); border-color: var(--active-stroke); box-shadow: inset 0 0 0 1px var(--active-stroke); font-weight: 650; }
+.cases-note { margin: -4px 0 10px; color: var(--text-soft); }
 .cases-group h3 { margin: 24px 0 10px; font-size: 19px; }
 .cases-count { color: var(--text-muted); font-weight: 500; }
 .cases-grid, .cases-people { list-style: none; margin: 0; padding: 0; }
@@ -343,6 +355,7 @@ h1 { font-size: 22px; margin: 0; }
 .case-card { padding: 12px; border: 1px solid var(--card-stroke); border-radius: 16px; background: var(--card); }
 .case-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
 .case-head h4 { margin: 0; font-size: 20px; font-variant-numeric: tabular-nums; }
+.case-head small { margin-left: 8px; color: var(--text-muted); font-size: 16px; font-weight: 500; }
 .case-archive { margin: 2px 4px 8px; color: var(--text-muted); }
 .case-card .panel-documents { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--card-stroke); }
 .case-badge { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--card-stroke); color: var(--text-soft); font-weight: 600; white-space: nowrap; }
@@ -353,7 +366,19 @@ h1 { font-size: 22px; margin: 0; }
 .cases-people li + li { border-top: 1px solid var(--card-stroke); }
 .cases-people .relative { flex: 1 1 260px; width: auto; }
 .cases-of { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 4px 8px 8px; }
-.case-of { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.case-of { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-variant-numeric: tabular-nums; }
+.echelon-person { display: flex; align-items: center; gap: 6px; }
+.echelon-person .relative { flex: 1; min-width: 0; width: auto; }
+.echelon-page-open {
+  flex: none; min-height: 44px; padding: 4px 12px; border: 1px solid var(--btn-border); border-radius: 22px;
+  background: var(--btn-bg); color: var(--text); font: inherit; font-variant-numeric: tabular-nums;
+  white-space: nowrap; cursor: pointer;
+}
+.cases-of .echelon-page-open { white-space: normal; text-align: left; }
+.echelon-page-open:hover:not(:disabled) { background: var(--btn-hover); }
+.echelon-page-open:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.echelon-page-open:disabled { color: var(--text-muted); cursor: default; }
+.case-page-ref { color: var(--text-soft); font-variant-numeric: tabular-nums; }
 
 /* Форма фото */
 .photo-editor {
@@ -534,6 +559,8 @@ h1 { font-size: 22px; margin: 0; }
 .doc-open:hover:not(:disabled) { background: var(--btn-hover); }
 .doc-open:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .doc-open:disabled { color: var(--text-muted); cursor: default; }
+.doc-open-text { display: grid; gap: 2px; }
+.doc-open-page { color: var(--text-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .doc-icon { flex: none; color: var(--relation); }
 
 /* Переглядач документа: на весь екран, панель згори, сторінки одна під одною, прев'ю праворуч.
@@ -547,10 +574,10 @@ h1 { font-size: 22px; margin: 0; }
 .doc-viewer::backdrop { background: transparent; }
 /* Без розмиття (старий браузер, «зменшити прозорість» у системі) – звичайне непрозоре тло. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .doc-viewer { background: var(--bg); }
+  .doc-viewer, .cases-page, .cases-bar { background: var(--bg); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .doc-viewer { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .doc-viewer, .cases-page, .cases-bar { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 .doc-bar {
   flex: none; display: grid; grid-template-columns: 1fr auto auto auto; grid-template-areas: 'title tools thumbs close';
