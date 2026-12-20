@@ -55,7 +55,7 @@ describe('readExtras', () => {
     ].join('\r\n');
     expect(readExtras(ged).get('I1')).toEqual({
       marriedNames: ['Шевченко'], sources: [{ title: 'Метрична книга', links: [] }], documents: [], pedigree: {},
-      dates: { BIRT: '' }, died: false, facts: [],
+      dates: { BIRT: '' }, died: false, facts: [], metrics: [],
     });
   });
   it('бере інтернет-адреси з приміток джерела й WWW, архівні копії позначає окремо', () => {

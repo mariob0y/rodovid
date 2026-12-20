@@ -9,6 +9,9 @@ import { photoUrl } from './photo';
 import { DatesEditor } from './DatesEditor';
 import { relationToCenter } from './centerRelation';
 import type { EventTag } from './dateEdit';
+import { MetricEditor } from './MetricEditor';
+import { MetricRecords } from './MetricRecords';
+import type { MetricRecord } from './metrics';
 import { PhotoEditor } from './PhotoEditor';
 import { PhotoViewer } from './PhotoViewer';
 import { fullName as nameOf, sexClass } from './personText';
@@ -19,7 +22,7 @@ type Person = Model['indis'][number];
 type Event = Person['birth'];
 
 /** Картка людини: збоку на комп'ютері, знизу на телефоні (див. index.css). */
-export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFocus, onCompare, onSavePhoto, onSaveDates, documents = 'none', onClose }: {
+export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFocus, onCompare, onSavePhoto, onSaveDates, onSaveMetric, documents = 'none', onClose }: {
   model: Model; extras?: PersonExtras; id: string;
   /** Людина в центрі дерева: під іменем пишемо, ким їй доводиться ця людина. */
   centerId: string;
@@ -32,6 +35,8 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
   onSavePhoto?: (id: string, photo: Blob) => Promise<void>;
   /** Зберегти дати народження й смерті; немає – кнопки «Змінити дати» не показуємо. */
   onSaveDates?: (id: string, dates: Partial<Record<EventTag, string>>) => Promise<void>;
+  /** Додати, змінити чи прибрати запис із метричної книги; немає – лише перегляд. */
+  onSaveMetric?: (id: string, was: MetricRecord | null, next: MetricRecord | null, scan: Blob | null) => Promise<void>;
   /**
    * Документи PDF (справи з джерел) лежать лише на сервері: online – можна відкрити, offline – родовід
    * з копії на телефоні, документів немає; none – свій файл чи демо, розділу не показуємо.
@@ -49,6 +54,8 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
   const avatarButton = useRef<HTMLButtonElement>(null);
   /** Для кого відкрита форма дат. */
   const [datesFor, setDatesFor] = useState<string | null>(null);
+  /** Відкрита форма метричного запису: чия картка і який запис (null – новий). */
+  const [metric, setMetric] = useState<{ id: string; record: MetricRecord | null } | null>(null);
   /** Відкритий документ (і чия це картка: інша людина – документ закривається). */
   const [doc, setDoc] = useState<{ id: string; info: DocumentInfo } | null>(null);
   // Нова людина: читач екрана й клавіатура починають з її імені, а панель – згори.
@@ -179,6 +186,19 @@ export function PersonPanel({ model, extras, id, centerId, shown, onSelect, onFo
             return rel1(p, t.sibling(p?.sex, s.half), s.id);
           })}
         </Fold>
+      )}
+
+      {(onSaveMetric || !!extras?.metrics.length) && (
+        <Section title={t.metrics}>
+          <MetricRecords key={id} records={extras?.metrics ?? []} onEdit={onSaveMetric && (record => setMetric({ id, record }))} />
+          {onSaveMetric && (
+            <button type="button" className="round-button metric-add" onClick={() => setMetric({ id, record: null })}>{t.addMetric}</button>
+          )}
+        </Section>
+      )}
+      {onSaveMetric && metric?.id === id && (
+        <MetricEditor name={fullName(i)} record={metric.record}
+          onSave={(next, scan) => onSaveMetric(id, metric.record, next, scan)} onClose={() => setMetric(null)} />
       )}
 
       {documents !== 'none' && !!extras?.documents.length && (

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { drawParams, edgeColor, hasEmptyEdges, MAX_ZOOM, minZoom, moveBy, START_VIEW, turnRight, zoomAt, type CropView } from './photoCrop';
-import { decodeHeif, isHeif, looksLikeHeif } from './heic';
+import { looksLikeHeif } from './heic';
 import { MAX_PHOTO_BYTES, MAX_SOURCE_BYTES, PHOTO_SIZE } from './photoEdit';
+import { loadPicture } from './pictureFile';
 
 /** Більші фото одразу зменшуємо: рамка рухається плавно, а для 512×512 цього з запасом. */
 const WORK_SIZE = 4096;
@@ -86,7 +87,7 @@ export function PhotoEditor({ name, hasPhoto, onSave, onClose }: {
     }
     setOpening(true);
     try {
-      const next = await loadPicture(file);
+      const next = await loadPicture(file, WORK_SIZE);
       setPic(next);
       setEdge(pictureEdgeColor(next));
       setView(START_VIEW);
@@ -257,31 +258,6 @@ function draw(ctx: CanvasRenderingContext2D, pic: ImageBitmap, view: CropView, s
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(pic, -pic.width / 2, -pic.height / 2);
-}
-
-/** Фото з урахуванням повороту з камери (EXIF), не більше WORK_SIZE по довшому боці. */
-async function loadPicture(file: File): Promise<ImageBitmap> {
-  const full = await openImage(file);
-  const longest = Math.max(full.width, full.height);
-  if (longest <= WORK_SIZE) return full;
-  const k = WORK_SIZE / longest;
-  const small = await createImageBitmap(full, {
-    resizeWidth: Math.round(full.width * k), resizeHeight: Math.round(full.height * k), resizeQuality: 'high',
-  });
-  full.close();
-  return small;
-}
-
-/** Спершу браузер сам (Safari вміє й HEIC); не вийшло, а файл – HEIC, то розкодовуємо його тут (heic.ts). */
-async function openImage(file: File): Promise<ImageBitmap> {
-  try {
-    return await createImageBitmap(file, { imageOrientation: 'from-image' });
-  } catch (e) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (!isHeif(bytes.subarray(0, 64))) throw e;
-    // Поворот уже зроблено в decodeHeif; EXIF вдруге не застосовуємо.
-    return createImageBitmap(await decodeHeif(bytes), { imageOrientation: 'none' });
-  }
 }
 
 /** Колір країв фото за зменшеною копією (досить кількох тисяч точок). */

@@ -5,7 +5,8 @@
  * Справжня родина лежить у dataDir (поза git):
  * /family.ged – dataDir/family.ged, /media/… – фото й документи PDF (архівні справи) з dataDir/media/,
  * PUT /local/photo/<id> – нове фото людини (форма в картці людини),
- * PUT /local/dates/<id> – дати народження й смерті ({"BIRT": "9 SEP 2023", "DEAT": ""}).
+ * PUT /local/dates/<id> – дати народження й смерті ({"BIRT": "9 SEP 2023", "DEAT": ""}),
+ * PUT /local/metrics/<id> – запис із метричної книги: додати, змінити чи прибрати (metrics.ts).
  * Усе це – лише після входу (auth.ts): без входу сервер не віддає ні імені, ні фото,
  * а змінювати родовід може тільки адмін. Вхід: POST /auth/login, вихід: POST /auth/logout,
  * хто увійшов: GET /auth/me. Акаунти – dataDir/users.json (npm run user), сеанси – dataDir/sessions.json.
@@ -17,6 +18,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { TLSSocket } from 'node:tls'
 import { isEditableGedDate, setEventDate, type EventTag } from '../dateEdit.ts'
+import {
+  cleanRef, isMetricUrl, MAX_REF, MAX_SCAN_BYTES, MAX_SCAN_SIDE, METRIC_TYPES, readMetrics, setMetric, type MetricKind, type MetricRecord,
+} from '../metrics.ts'
 import { jpegSize, MAX_PHOTO_BYTES, PERSON_ID, PHOTO_SIZE, photoFileName, setPhoto, timeStamp } from '../photoEdit.ts'
 import {
   clearCookie, findUser, hashPassword, nameKey, readCookie, readUsers, sessionCookie, Sessions, Throttle, verifyPassword, writeAccess,
@@ -119,6 +123,42 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
     await writeFile(file + '.tmp', next, 'utf8')
     await rename(file + '.tmp', file)
     return true
+  }
+  /**
+   * Запис із метричної книги. Порядок такий, щоб збій посередині не лишив у родоводі посилання на файл, якого немає:
+   * спершу новий скріншот, потім family.ged, і лише тоді старий скріншот переїздить у backup/media/.
+   */
+  const saveMetric = async (id: string, was: MetricRecord | null, next: MetricRecord | null, scan: Uint8Array | null) => {
+    const ged = await readFile(file, 'utf8')
+    const stamp = timeStamp(new Date())
+    if (next && scan) next = { ...next, image: await freeName(`metrics/${id}-${stamp}`) }
+    const out = setMetric(ged, id, was, next)
+    if (out === null) throw new HttpError(404, 'Такої людини у файлі немає.')
+    if (out === 'changed') throw new HttpError(409, 'Цей запис тим часом змінився. Оновіть сторінку й спробуйте ще раз.')
+    if (out === ged) return
+    if (next && scan) {
+      await mkdir(join(mediaDir, 'metrics'), { recursive: true })
+      await writeFile(join(mediaDir, next.image), scan, { flag: 'wx' })
+    }
+    await mkdir(backupDir, { recursive: true })
+    await copyFile(file, join(backupDir, `family-${stamp}-before-metrics-${id}.ged`))
+    await writeFile(file + '.tmp', out, 'utf8')
+    await rename(file + '.tmp', file)
+    // Старий скріншот більше нікому не потрібен – прибираємо в копії. Чужих файлів (не з metrics/) не чіпаємо.
+    const old = was?.image
+    if (old?.startsWith('metrics/') && ![...readMetrics(out).values()].flat().some(m => m.image === old)) {
+      await mkdir(dirname(join(backupDir, 'media', old)), { recursive: true })
+      await rename(join(mediaDir, old), join(backupDir, 'media', old)).catch(e => {
+        if (e.code !== 'ENOENT') console.error('[rodovid] старий скріншот лишився на місці:', e)
+      })
+    }
+  }
+  /** Вільна назва для скріншота: два записи за одну секунду не затирають один одного. */
+  const freeName = async (base: string) => {
+    for (let n = 1; ; n++) {
+      const name = `${base}${n > 1 ? `-${n}` : ''}.jpg`
+      if (!(await stat(join(mediaDir, name)).catch(() => null))) return name
+    }
   }
   const usersFile = join(dataDir, 'users.json')
   const sessions = new Sessions(join(dataDir, 'sessions.json'))
@@ -274,6 +314,47 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
       sendJson(res, status, { error: e instanceof HttpError ? e.message : 'Не вдалося зберегти дати на диск.' })
     }
   }
+  const metrics = async (req: IncomingMessage, res: ServerResponse, rest: string) => {
+    try {
+      if (req.method !== 'PUT') throw new HttpError(405, 'Метричні записи надсилають методом PUT.')
+      ownPage(req, 'metrics')
+      await signedIn(req, true)
+      if (!String(req.headers['content-type']).startsWith('application/json')) throw new HttpError(415, 'Потрібен JSON.')
+      const id = decodeURIComponent(rest.replace(/^\//, ''))
+      if (!PERSON_ID.test(id)) throw new HttpError(400, 'Незрозуміло, чий це запис.')
+      let body: { was?: unknown; next?: unknown; scan?: unknown } | null
+      try { body = JSON.parse(new TextDecoder().decode(await readBody(req, MAX_METRIC_BODY))) } catch (e) {
+        throw e instanceof HttpError ? e : new HttpError(400, 'Незрозумілий запит.')
+      }
+      const was = metricFrom(body?.was), next = metricFrom(body?.next)
+      if (!was && !next) throw new HttpError(400, 'Незрозумілий запит.')
+      let scan: Uint8Array | null = null
+      if (next) {
+        next.ref = cleanRef(next.ref)
+        if (next.ref.length > MAX_REF) throw new HttpError(422, `Опис задовгий: до ${MAX_REF} знаків.`)
+        if (next.url && !isMetricUrl(next.url)) throw new HttpError(422, 'Посилання має починатися з https:// або http://.')
+        // Назву файлу обирає сервер: сторінка може лише лишити той скріншот, що вже є в цього запису.
+        if (next.image && next.image !== was?.image) throw new HttpError(422, 'Незрозуміло, який це скріншот.')
+        if (body?.scan !== undefined && body.scan !== null) {
+          if (typeof body.scan !== 'string') throw new HttpError(400, 'Незрозумілий запит.')
+          scan = new Uint8Array(Buffer.from(body.scan, 'base64'))
+          const size = jpegSize(scan)
+          if (!size || size.width > MAX_SCAN_SIDE || size.height > MAX_SCAN_SIDE || scan.length > MAX_SCAN_BYTES) {
+            throw new HttpError(422, `Скріншот має бути JPEG до ${MAX_SCAN_SIDE} точок і ${MAX_SCAN_BYTES / 1024 / 1024} МБ.`)
+          }
+        }
+        if (!next.url && !next.image && !scan) throw new HttpError(422, 'Додайте посилання або скріншот запису.')
+      }
+      const job = queue.then(() => saveMetric(id, was, next, scan))
+      queue = job.catch(() => {})
+      await job
+      sendJson(res, 200, {})
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 500
+      if (status === 500) console.error('[rodovid] метричний запис не збережено:', e)
+      sendJson(res, status, { error: e instanceof HttpError ? e.message : 'Не вдалося зберегти запис на диск.' })
+    }
+  }
   const media = async (req: IncomingMessage, res: ServerResponse, rest: string) => {
     if (!(await account(req).catch(() => null))) {
       res.statusCode = 401
@@ -359,6 +440,7 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
     if (path === '/family.ged') return family(req, res)
     if ((rest = under('/local/photo')) !== null) return photo(req, res, rest)
     if ((rest = under('/local/dates')) !== null) return dates(req, res, rest)
+    if ((rest = under('/local/metrics')) !== null) return metrics(req, res, rest)
     if ((rest = under('/media')) !== null) return media(req, res, rest)
     next()
   }
@@ -372,6 +454,19 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
       else res.end()
     }
   }
+}
+
+/** Скріншот у base64 (на третину довший за сам файл) і решта полів. */
+const MAX_METRIC_BODY = Math.ceil(MAX_SCAN_BYTES * 4 / 3) + 16 * 1024
+
+/** Метричний запис із запиту; null – його немає. Зайвих полів не беремо. */
+function metricFrom(v: unknown): MetricRecord | null {
+  if (v === null || v === undefined) return null
+  const m = v as Record<string, unknown>
+  const ok = typeof v === 'object' && typeof m.kind === 'string' && Object.hasOwn(METRIC_TYPES, m.kind)
+    && [m.ref, m.url, m.image].every(s => typeof s === 'string')
+  if (!ok) throw new HttpError(400, 'Незрозумілий запит.')
+  return { kind: m.kind as MetricKind, ref: m.ref as string, url: m.url as string, image: m.image as string }
 }
 
 export class HttpError extends Error {
@@ -396,7 +491,7 @@ function readBody(req: IncomingMessage, limit: number): Promise<Uint8Array> {
       if (size <= limit) chunks.push(chunk)
     })
     req.on('end', () => size > limit
-      ? fail(new HttpError(413, `Фото завелике: сервер приймає до ${Math.round(limit / 1024)} КБ.`))
+      ? fail(new HttpError(413, `Файл завеликий: сервер приймає до ${Math.round(limit / 1024)} КБ.`))
       : ok(new Uint8Array(Buffer.concat(chunks))))
     req.on('error', fail)
   })

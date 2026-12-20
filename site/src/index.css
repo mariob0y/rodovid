@@ -549,6 +549,27 @@ h1 { font-size: 22px; margin: 0; }
   background: var(--center); color: var(--center-text); font-size: 13px; font-weight: 750; line-height: 1.5; vertical-align: 1px;
 }
 
+/* Записи з метричних книг у картці людини */
+.metric-list { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 8px; }
+.metric-list:empty { display: none; }
+.metric-card { padding: 10px 12px; border: 1px solid var(--card-stroke); border-radius: 12px; }
+.metric-card p { margin: 0; }
+.metric-kind { font-weight: 600; }
+.metric-ref { color: var(--text-muted); overflow-wrap: anywhere; }
+.metric-scan {
+  display: block; width: 100%; min-height: 44px; margin: 8px 0 0; padding: 0; overflow: hidden;
+  border: 1px solid var(--card-stroke); border-radius: 10px; background: var(--bg); cursor: zoom-in;
+}
+.metric-scan:hover { border-color: var(--active-stroke); }
+.metric-scan:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.metric-scan img { display: block; width: 100%; max-height: 180px; object-fit: cover; object-position: left top; }
+.metric-add { width: 100%; }
+.metric-preview { display: block; box-sizing: border-box; max-width: 100%; max-height: 240px; margin: 0 auto; border-radius: 10px; border: 1px solid var(--card-stroke); }
+.metric-editor .date-label { margin: 10px 0 4px; }
+.metric-scroll { padding: 12px; }
+.metric-scroll:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.metric-scroll img { display: block; max-width: none; margin: 0 auto; box-shadow: 0 2px 14px rgba(0, 0, 0, .18); }
+
 /* Документи (PDF справ) у картці людини */
 .panel-documents { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .panel-documents li { display: grid; }

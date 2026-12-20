@@ -22,7 +22,7 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server.ts ./
 COPY --from=build /app/src/server/family.ts /app/src/server/auth.ts ./src/server/
-COPY --from=build /app/src/dateEdit.ts /app/src/photoEdit.ts /app/src/photo.ts ./src/
+COPY --from=build /app/src/dateEdit.ts /app/src/photoEdit.ts /app/src/photo.ts /app/src/metrics.ts ./src/
 # Акаунти на сервері: fly ssh console, далі node scripts/user.ts add "Ім'я" --admin
 COPY --from=build /app/scripts/user.ts ./scripts/
 COPY docker-entrypoint.sh /usr/local/bin/

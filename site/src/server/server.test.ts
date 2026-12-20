@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createSiteServer } from '../../server'
+import { readMetrics } from '../metrics'
 import { hashPassword, writeUsers } from './auth'
 import { byteRange } from './family'
 
@@ -27,6 +28,10 @@ async function dataDir() {
   ])
   return dir
 }
+
+/** Найменший JPEG потрібного розміру: лише заголовок, який перевіряє сервер. */
+const tinyJpeg = (w: number, h: number) =>
+  new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0, 0xff, 0xd9])
 
 const listen = async (server: Server) => {
   await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok))
@@ -75,7 +80,7 @@ function accessSuite(title: string, start: () => Promise<Running>) {
       const dates = { headers: { 'Content-Type': 'application/json', 'X-Rodovid': 'dates' }, body: '{"BIRT":""}' }
       const before = await readFile(join(run.dir, 'family.ged'), 'utf8')
       for (const [method, path] of [
-        ['PUT', '/local/dates/I1'], ['PUT', '/local/photo/I1'], ['POST', '/local/dates/I1'],
+        ['PUT', '/local/dates/I1'], ['PUT', '/local/photo/I1'], ['PUT', '/local/metrics/I1'], ['POST', '/local/dates/I1'],
         ['DELETE', '/family.ged'], ['PATCH', '/local/new-feature'], ['POST', '/anything'], ['PUT', '/media/I1.jpg'],
       ]) {
         expect((await call(method, path, 'user', dates)).status, `${method} ${path} (user)`).toBe(403)
@@ -89,6 +94,43 @@ function accessSuite(title: string, start: () => Promise<Running>) {
         headers: { 'Content-Type': 'application/json', 'X-Rodovid': 'dates' }, body: '{}',
       })
       expect(r.status).toBe(200)
+    })
+
+    it('lets only the admin add, change and remove a parish register record', async () => {
+      const file = join(run.dir, 'family.ged')
+      const before = await readFile(file, 'utf8')
+      const put = (body: unknown, who: 'admin' | 'user' = 'admin', kind = 'metrics', id = 'I1') => call('PUT', '/local/metrics/' + id, who, {
+        headers: { 'Content-Type': 'application/json', 'X-Rodovid': kind }, body: JSON.stringify(body),
+      })
+      const fresh = { kind: 'birth', ref: 'Вигаданий архів,\n0 TRLR', url: 'https://example.org/1', image: '' }
+      const scan = Buffer.from(tinyJpeg(1200, 300)).toString('base64')
+      expect((await put({ was: null, next: fresh, scan }, 'user')).status).toBe(403)
+      expect((await put({ was: null, next: fresh, scan }, 'admin', 'dates')).status).toBe(403)
+      for (const [next, picture] of [
+        [{ ...fresh, url: 'javascript:alert(1)' }, scan], [{ ...fresh, url: '' }, null], [{ ...fresh, image: 'I2.jpg' }, null],
+        [fresh, Buffer.from('not a picture').toString('base64')], [fresh, Buffer.from(tinyJpeg(9000, 300)).toString('base64')],
+      ]) expect((await put({ was: null, next, scan: picture })).status).toBe(422)
+      expect((await put({ was: null, next: { ...fresh, kind: 'toString' } })).status).toBe(400)
+      expect((await put({ was: null, next: null })).status).toBe(400)
+      expect((await put({ was: null, next: fresh, scan }, 'admin', 'metrics', 'I999')).status).toBe(404)
+      expect(await readFile(file, 'utf8')).toBe(before)
+
+      expect((await put({ was: null, next: fresh, scan })).status).toBe(200)
+      const [saved] = readMetrics(await readFile(file, 'utf8')).get('I1')!
+      expect(saved).toMatchObject({ kind: 'birth', ref: 'Вигаданий архів, 0 TRLR', url: 'https://example.org/1' })
+      expect(saved.image).toMatch(/^metrics\/I1-\d{8}-\d{6}\.jpg$/)
+      expect((await call('GET', '/media/' + saved.image)).status).toBe(401)
+      expect((await call('GET', '/media/' + saved.image, 'user')).headers.get('content-type')).toBe('image/jpeg')
+
+      // Новий скріншот у ту саму секунду не затирає старого; старий переїздить у копію.
+      expect((await put({ was: saved, next: saved, scan })).status).toBe(200)
+      const [changed] = readMetrics(await readFile(file, 'utf8')).get('I1')!
+      expect(changed.image).not.toBe(saved.image)
+      expect((await call('GET', '/media/' + saved.image, 'admin')).status).toBe(404)
+      expect((await readFile(join(run.dir, 'backup', 'media', saved.image))).length).toBeGreaterThan(0)
+      expect((await put({ was: saved, next: null })).status).toBe(409)
+      expect((await put({ was: changed, next: null })).status).toBe(200)
+      expect(await readFile(file, 'utf8')).toBe(before)
     })
 
     it('serves PDF documents only after signing in, in parts when asked', async () => {

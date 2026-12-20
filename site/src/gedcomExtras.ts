@@ -1,5 +1,6 @@
 // Те, чого не передає розбір Topola: прізвища після шлюбу, джерела, документи джерел і тип зв'язку з батьками.
 // Читаємо лише стандартні поля GEDCOM 5.5.1 (NAME + TYPE married, FAMC + PEDI, NOTE і OBJE джерела) і поширені _MARNM, WWW.
+import { isMetricType, readMetrics, type MetricRecord } from './metrics';
 import { mediaPath } from './photo';
 
 export interface SourceLink {
@@ -88,8 +89,10 @@ export interface PersonExtras {
   died: boolean;
   /** Людина репресована: справи – номер і архів; ешелони. Порожньо, якщо справа чи ешелон невідомі. */
   repression?: { cases: CaseFile[]; echelons: Echelon[] };
-  /** Професія, проживання, освіта та інші записи, у порядку файлу. */
+  /** Професія, проживання, освіта та інші записи, у порядку файлу (без метричних: вони окремо, у metrics). */
   facts: Fact[];
+  /** Записи з метричних книг (metrics.ts), у порядку файлу. */
+  metrics: MetricRecord[];
 }
 
 const LINE = /^\s*(\d+)\s+(?:(@[^@]+@)\s+)?(\S+)(?: (.*))?$/;
@@ -218,6 +221,7 @@ export function readExtras(text: string): Map<string, PersonExtras> {
     };
   };
 
+  const metrics = readMetrics(text);
   const result = new Map<string, PersonExtras>();
   for (const [id, p] of people) {
     const sourceIds = [...new Set(p.sourceIds)];
@@ -241,7 +245,8 @@ export function readExtras(text: string): Map<string, PersonExtras> {
       dates: p.dates,
       died: p.died,
       repression: repressionOf(p),
-      facts: p.facts.filter(f => f.value || f.place || f.date),
+      facts: p.facts.filter(f => (f.value || f.place || f.date) && !isMetricType(f.type)),
+      metrics: metrics.get(id) ?? [],
     });
   }
   return result;

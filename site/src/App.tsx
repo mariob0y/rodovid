@@ -21,7 +21,7 @@ import { PersonPanel } from './PersonPanel';
 import { SearchDialog } from './SearchDialog';
 import { fullName as nameOf } from './personText';
 import { photoChanged, photoUrl, setPackagedMedia } from './photo';
-import { uploadDates, uploadPhoto } from './photoUpload';
+import { uploadDates, uploadMetric, uploadPhoto } from './photoUpload';
 import {
   forgetSavedFamily, keepPhotos, logoutPending, markLogoutPending, offlineSince, onFirstControl, warmFamily,
 } from './offline/register';
@@ -147,6 +147,10 @@ export default function App() {
   };
   const saveDates = async (id: string, dates: Parameters<typeof uploadDates>[1]) => {
     await uploadDates(id, dates);
+    await reload();
+  };
+  const saveMetric = async (...args: Parameters<typeof uploadMetric>) => {
+    await uploadMetric(...args);
     await reload();
   };
 
@@ -443,6 +447,7 @@ export default function App() {
               onCompare={id => setKin({ from: id, to: null })}
               onSavePhoto={editable ? savePhoto : undefined}
               onSaveDates={editable ? saveDates : undefined}
+              onSaveMetric={editable ? saveMetric : undefined}
               documents={serverFamily && auth.kind === 'signedIn' ? (offline ? 'offline' : 'online') : 'none'} />
           )}
         </div>

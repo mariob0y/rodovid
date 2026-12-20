@@ -49,7 +49,7 @@ export function timeStamp(now: Date): string {
 }
 
 /** Рядки запису людини: [перший, після останнього]; null, якщо людини немає. */
-function recordOf(lines: string[], id: string): [number, number] | null {
+export function recordOf(lines: string[], id: string): [number, number] | null {
   const start = lines.findIndex(l => l.replace(/^\uFEFF/, '').trimEnd() === `0 @${id}@ INDI`);
   if (start < 0) return null;
   let end = start + 1;
