@@ -42,8 +42,8 @@ function maleSurname(w: string): string | undefined {
   return undefined;
 }
 function femaleSurname(w: string): string | undefined {
-  // Прикметникові: Пасічинська, Сєрова, Іванова, Пушкіна → -ої.
-  if (/(ськ|цьк|зьк|ов|ев|єв|ін|їн)а$/i.test(w)) return w.slice(0, -1) + 'ої';
+  // Прикметникові: Пасічинська, Сєрова, Іванова, Пушкіна, Хрипла → -ої.
+  if (/(ськ|цьк|зьк|ов|ев|єв|ін|їн|пл)а$/i.test(w)) return w.slice(0, -1) + 'ої';
   if (/а$/i.test(w)) return aToI(w); // Сорока → Сороки
   if (/я$/i.test(w)) return yaToI(w);
   return w; // Ткачук, Бондаренко, Гнатишин – не відмінюються
