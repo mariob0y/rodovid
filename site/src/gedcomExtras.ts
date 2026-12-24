@@ -83,6 +83,11 @@ const REPRESSED = /^(репресован|repressed)/i;
 const CASE_FILE = /^(архівна справа|archival file)$/i;
 const CASE_FOUND = /^(?:статус\s*:\s*)?(знайдено|є в архіві|не оцифровано|потрібен скан|found|in archive|needs? scan)(?![а-яіїєґa-z])/i;
 const ECHELON = /^(?:ешелон\S*(?:\s+список)?|echelon(?:\s+list)?)\s*(?:№|no\.?|#)?\s*(\d+)/i;
+/**
+ * Назва гілки родоводу: `1 FACT Вигадане` → `2 TYPE Гілка родоводу` в однієї людини з цієї гілки. Так називається вкладка
+ * на сторінці «Справи репресованих» (cases.ts); у картці й друку цього запису немає, бо він не про людину.
+ */
+const BRANCH = /^(гілка родоводу|family branch)$/i;
 const NO = /^(ні|no|n|false|0)$/i;
 const FACT_TAGS = new Set(['OCCU', 'RESI', 'EDUC', 'RELI', 'TITL', 'NATI', 'PROP', 'FACT', 'EVEN']);
 
@@ -100,7 +105,13 @@ export interface PersonExtras {
   /** Чи є запис про смерть (зокрема `1 DEAT Y` без дати). */
   died: boolean;
   /** Людина репресована: справи – номер і архів; ешелони. Порожньо, якщо справа чи ешелон невідомі. */
-  repression?: { cases: CaseFile[]; echelons: Echelon[] };
+  repression?: {
+    cases: CaseFile[]; echelons: Echelon[];
+    /** Що сталося, словами: `2 NOTE` під «Репресовано». */
+    about: string[];
+  };
+  /** Назва гілки родоводу, якщо вона записана в цієї людини. */
+  branch?: string;
   /** Професія, проживання, освіта та інші записи, у порядку файлу (без метричних: вони окремо, у metrics). */
   facts: Fact[];
   /** Записи з метричних книг (metrics.ts), у порядку файлу. */
@@ -265,6 +276,7 @@ export function readExtras(text: string): Map<string, PersonExtras> {
           ? [{ number, year: title.match(/\((\d{4})\)/)?.[1] ?? '', archive: places.get(s) ?? '', ...(page ? { page } : {}), documents: documentsOf(s) }]
           : [];
       }),
+      about: marks.flatMap(f => factNotes.get(f) ?? []).filter(Boolean),
     };
   };
 
@@ -295,7 +307,8 @@ export function readExtras(text: string): Map<string, PersonExtras> {
       dates: p.dates,
       died: p.died,
       repression: repressionOf(p),
-      facts: p.facts.filter(f => (f.value || f.place || f.date) && !isMetricType(f.type)),
+      branch: p.facts.find(f => BRANCH.test(f.type ?? '') && f.value)?.value,
+      facts: p.facts.filter(f => (f.value || f.place || f.date) && !isMetricType(f.type) && !BRANCH.test(f.type ?? '')),
       metrics: metrics.get(id) ?? [],
     });
   }

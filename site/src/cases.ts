@@ -1,3 +1,4 @@
+import type { Role } from './auth';
 import type { DocumentInfo, PersonExtras } from './gedcomExtras';
 
 export type CaseStatus = 'have' | 'found' | 'missing';
@@ -42,6 +43,30 @@ export interface CaseSummary {
   noEchelon: string[];
   /** Усі репресовані. */
   people: string[];
+}
+
+/** Вкладка сторінки: родичі однієї гілки. main – видима всім, closed – закрита лінія (privacy.ts). */
+export interface CaseBranch {
+  id: 'main' | 'closed';
+  /** Назва з файлу («Гілка родоводу»); порожньо, якщо не записана. */
+  name: string;
+  extras: Map<string, PersonExtras>;
+}
+
+/**
+ * Чиї справи показати: адмінові – обидві гілки, кожна у своїй вкладці; акаунту «повний перегляд» (full) – лише закриту
+ * лінію, бо це його рід; решті – нічого. closed – люди закритих ліній (`closedPeople`).
+ */
+export function caseBranches(extras: Map<string, PersonExtras>, closed: ReadonlySet<string>, role: Role | undefined): CaseBranch[] {
+  if (role !== 'admin' && role !== 'full') return [];
+  const branch = (id: CaseBranch['id'], isIn: (person: string) => boolean): CaseBranch => {
+    const own = new Map([...extras].filter(([person]) => isIn(person)));
+    return { id, name: [...own.values()].find(e => e.branch)?.branch ?? '', extras: own };
+  };
+  return [
+    ...(role === 'admin' ? [branch('main', id => !closed.has(id))] : []),
+    ...(closed.size ? [branch('closed', id => closed.has(id))] : []),
+  ];
 }
 
 export const CASE_FILTERS = ['all', 'have', 'found', 'missing', 'unknown'] as const;

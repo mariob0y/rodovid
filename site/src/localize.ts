@@ -24,6 +24,6 @@ export function latinFamily(model: Model, extras: Map<string, PersonExtras>): { 
       })),
       fams: model.fams.map(f => ({ ...f, marriage: place(f.marriage) })),
     },
-    extras: new Map([...extras].map(([id, e]) => [id, { ...e, marriedNames: e.marriedNames.map(translit) }])),
+    extras: new Map([...extras].map(([id, e]) => [id, { ...e, marriedNames: e.marriedNames.map(translit), branch: e.branch && translit(e.branch) }])),
   };
 }

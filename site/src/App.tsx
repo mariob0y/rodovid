@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { gedcomToModel } from 'topola/gedcom';
 import { AppMenu } from './AppMenu';
+import { caseBranches } from './cases';
 import { CasesPage } from './CasesPage';
 import { downloadFile } from './download';
 import { descendantsHtml } from './print/descendants';
@@ -19,6 +20,7 @@ import { latinFamily } from './localize';
 import { closestChainTree } from './layout/chainLayout';
 import { bestFocus, layoutFamily, type FamilyData } from './layout/familyLayout';
 import { PersonPanel } from './PersonPanel';
+import { closedPeople } from './privacy';
 import { SearchDialog } from './SearchDialog';
 import { fullName as nameOf } from './personText';
 import { photoChanged, photoUrl, setPackagedMedia } from './photo';
@@ -112,9 +114,13 @@ export default function App() {
     () => new Set(serverFamily ? [...(extras ?? [])].filter(([, e]) => e.documents.length).map(([id]) => id) : []),
     [extras, serverFamily],
   );
-  /** Відкрито «Справи репресованих» (лише адмін і лише родовід із сервера). */
+  /** Відкрито «Справи репресованих» (лише родовід із сервера; хто яку гілку бачить – `caseBranches`). */
   const [casesOpen, setCasesOpen] = useState(false);
-  const canSeeCases = serverFamily && auth.kind === 'signedIn' && auth.account.role === 'admin';
+  const casesRole = serverFamily && auth.kind === 'signedIn' ? auth.account.role : undefined;
+  const branches = useMemo(
+    () => (casesRole === 'admin' || casesRole === 'full' ? caseBranches(view.extras, closedPeople(source?.text ?? ''), casesRole) : []),
+    [casesRole, view, source],
+  );
   /** Репресовані: колючий дріт у куті картки дерева. */
   const repressed = useMemo(
     () => new Set([...(extras ?? [])].filter(([, e]) => e.repression).map(([id]) => id)),
@@ -373,7 +379,7 @@ export default function App() {
             if (html) printHtml(html);
           } : undefined}
           printName={view?.model ? nameOf(view.model.indis.find(i => i.id === focusId), t.unknownName) : undefined}
-          onCases={model && canSeeCases ? () => setCasesOpen(true) : undefined}
+          onCases={model && branches.length ? () => setCasesOpen(true) : undefined}
           onLogout={auth.kind === 'signedIn' ? () => { void logout(); } : undefined} />}
         <div className="header-actions">
           {model && (
@@ -407,8 +413,8 @@ export default function App() {
         <SearchDialog model={view.model} extras={view.extras} onClose={() => setSearching(false)}
           onPick={id => { setSearching(false); closeKin(); setFocusId(id); setSelectedId(id); }} />
       )}
-      {view.model && casesOpen && canSeeCases && (
-        <CasesPage model={view.model} extras={view.extras} online={!offline} onClose={() => setCasesOpen(false)}
+      {view.model && casesOpen && branches.length > 0 && (
+        <CasesPage model={view.model} branches={branches} noteNames={noteNames} online={!offline} onClose={() => setCasesOpen(false)}
           onPick={id => { closeKin(); setFocusId(id); setSelectedId(id); }} />
       )}
       {error && <p role="alert">{t[error]}</p>}

@@ -18,7 +18,7 @@ export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onP
   /** Друк нащадків людини в центрі дерева; printName – її ім'я під пунктом. */
   onPrint?: () => void;
   printName?: string;
-  /** «Справи репресованих» – лише для адміна; undefined – пункту немає. */
+  /** «Справи репресованих» – для адміна й акаунта «повний перегляд»; undefined – пункту немає. */
   onCases?: () => void;
   onLogout?: () => void;
 }) {

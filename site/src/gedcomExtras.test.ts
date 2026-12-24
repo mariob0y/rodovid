@@ -22,13 +22,14 @@ describe('readExtras', () => {
     ].join('\n');
     const extras = readExtras(ged);
     expect(extras.get('I1')?.repression).toEqual({
+      about: [],
       cases: [
         { ref: 'П-100, Вигаданий архів', documents: [], found: false, links: [] },
         { ref: 'Р-200, Другий архів', documents: [], found: false, links: [] },
       ],
       echelons: [],
     });
-    expect(extras.get('I2')?.repression).toEqual({ cases: [], echelons: [] });
+    expect(extras.get('I2')?.repression).toEqual({ cases: [], echelons: [], about: [] });
     expect(extras.get('I3')?.repression).toBeUndefined();
     expect(extras.get('I4')?.repression).toBeUndefined();
   });
@@ -142,5 +143,18 @@ describe('readExtras', () => {
     const e = readExtras(ged);
     expect(e.get('I1')).toMatchObject({ dates: { BIRT: 'CAL 1867', DEAT: '' }, died: true });
     expect(e.get('I2')).toMatchObject({ dates: { DEAT: '(19??)' }, died: true });
+  });
+});
+
+describe('репресовані: опис і назва гілки', () => {
+  const e = readExtras(['0 @I1@ INDI', '1 NAME Хтось /Вигаданий/', '1 OCCU коваль',
+    '1 FACT Так', '2 TYPE Репресовано', '2 NOTE Заарештований 19', '3 CONC 30 року.', '2 SOUR @S1@',
+    '1 FACT Вигадане', '2 TYPE Гілка родоводу', '0 TRLR'].join('\n')).get('I1')!;
+  it('`2 NOTE` під «Репресовано» – опис разом із продовженням', () => {
+    expect(e.repression).toEqual({ cases: [], echelons: [], about: ['Заарештований 1930 року.'] });
+  });
+  it('назва гілки – окремо, серед записів про людину її немає', () => {
+    expect(e.branch).toBe('Вигадане');
+    expect(e.facts.map(f => f.value)).toEqual(['коваль', 'Так']);
   });
 });

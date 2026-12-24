@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { collectCases, filterPeople } from './cases';
+import { caseBranches, collectCases, filterPeople } from './cases';
 import { readExtras } from './gedcomExtras';
+import { closedPeople } from './privacy';
 
 const person = (id: string, ...cases: string[]) => [`0 @${id}@ INDI`, '1 NAME Хтось /Вигаданий/', '1 FACT Так', '2 TYPE Репресовано', ...cases];
 const file = (ref: string, ...sources: string[]) => [`1 FACT ${ref}`, '2 TYPE Архівна справа', ...sources.map(s => `2 SOUR @${s}@`)];
@@ -86,5 +87,36 @@ describe('ешелони репресованих і фільтри', () => {
     expect(filterPeople(summary, 'found', 'known')).toEqual(['I2']);
     expect(filterPeople(summary, 'found', 'unknown')).toEqual(['I6']);
     expect(filterPeople(summary, 'unknown', 'unknown')).toEqual(['I5']);
+  });
+});
+
+describe('гілки: хто чиї справи бачить', () => {
+  const ged = [
+    // Подружжя I1 і I2; рід I2 (батько I3, брат I4) – закрита лінія.
+    ...person('I1', ...file('Р-1, Вигаданий архів')), '1 FACT Вигадане', '2 TYPE Гілка родоводу', '1 FAMS @F1@',
+    ...person('I2'), '1 RESN privacy', '1 FAMS @F1@', '1 FAMC @F2@',
+    ...person('I3', ...file('П-2, Вигаданий архів')), '1 FACT Придумане', '2 TYPE Гілка родоводу', '1 FAMS @F2@',
+    ...person('I4'), '1 FAMC @F2@',
+    '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '0 @F2@ FAM', '1 HUSB @I3@', '1 CHIL @I2@', '1 CHIL @I4@', '0 TRLR',
+  ].join('\n');
+  const extras = readExtras(ged), closed = closedPeople(ged);
+  const shown = (...args: Parameters<typeof caseBranches>) =>
+    caseBranches(...args).map(b => [b.id, b.name, collectCases(b.extras).people]);
+
+  it('адмін – обидві гілки, кожна зі своїми людьми й назвою', () => {
+    expect(shown(extras, closed, 'admin')).toEqual([['main', 'Вигадане', ['I1', 'I2']], ['closed', 'Придумане', ['I3', 'I4']]]);
+  });
+  it('повний перегляд – лише закрита лінія, без жодної справи з основної', () => {
+    expect(shown(extras, closed, 'full')).toEqual([['closed', 'Придумане', ['I3', 'I4']]]);
+    const seen = caseBranches(extras, closed, 'full').flatMap(b => collectCases(b.extras).missing.map(c => c.number));
+    expect(seen).toEqual(['П-2']);
+  });
+  it('звичайний акаунт і без входу – нічого', () => {
+    expect(caseBranches(extras, closed, 'user')).toEqual([]);
+    expect(caseBranches(extras, closed, undefined)).toEqual([]);
+  });
+  it('закритих ліній немає: адмін бачить усіх в одній гілці, повний перегляд – нічого', () => {
+    expect(shown(extras, new Set(), 'admin')).toEqual([['main', 'Вигадане', ['I1', 'I2', 'I3', 'I4']]]);
+    expect(caseBranches(extras, new Set(), 'full')).toEqual([]);
   });
 });
