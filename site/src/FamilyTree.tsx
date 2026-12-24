@@ -10,7 +10,7 @@ import { sexClass } from './personText';
 import { describeHidden, hiddenCount, hiddenRelatives } from './relatives';
 import { HOP_R, lineHops, roundedPath } from './roundedPath';
 import { layoutChain } from './layout/chainLayout';
-import { layoutFamily, type FamilyData } from './layout/familyLayout';
+import { layoutFamily, type FamilyData, type KinScope } from './layout/familyLayout';
 import { generationLines } from './layout/generationLines';
 import { sharedParentLines } from './layout/sharedParents';
 
@@ -27,6 +27,7 @@ const UNION_DY = 16;
 /** Радіус заокруглення кутів ліній до дітей. */
 const LINK_R = 12;
 const AVATAR_R = 26;
+const MIN_ZOOM = 0.12;
 /** Дуга до точки шлюбу починається не з середини картки, а ближче до партнера:
  *  тоді в людини з двома шлюбами видно дві окремі дуги. */
 const ARC_FROM = 30;
@@ -44,7 +45,7 @@ const WIRE_BARBS = [8.25, 24.75, 41.25].map(x => `M${x - 2.6},-5 L${x + 2.6},5 M
  * Дерево навколо людини focusId. Клік на картку лише вибирає людину (onSelect);
  * хто стоїть у центрі, вирішує батьківський компонент.
  */
-export function FamilyTree({ model, focusId, centerId = focusId, selectedId, marked, path, chainOnly, withDocuments, repressed, onSelect, onFocus, homeKey = 0 }: {
+export function FamilyTree({ model, focusId, centerId = focusId, selectedId, marked, path, chainOnly, kin = 'near', withDocuments, repressed, onSelect, onFocus, homeKey = 0 }: {
   model: Model; focusId: string; selectedId?: string;
   /** Людина в центрі дерева, яку позначаємо завжди («Ближче» ставить у середину схеми іншу). */
   centerId?: string;
@@ -54,6 +55,8 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
   path?: string[];
   /** Показати лише ланцюжок path, стисло (layoutChain), а не все дерево навколо focusId. */
   chainOnly?: boolean;
+  /** Близька рідня (усталено) чи вся кровна рідня людини focusId. */
+  kin?: KinScope;
   /** У кого є документи (PDF справ): на картці – скріпка. */
   withDocuments?: ReadonlySet<string>;
   /** Репресовані: у правому нижньому куті картки – колючий дріт. */
@@ -92,8 +95,8 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
   const layout = useMemo(
     () => chain
       ? layoutChain(model, chain, { cardW: SLOT_W, cardH: CARD_H, gapY: GAP_Y })
-      : layoutFamily(model as unknown as FamilyData, focusId, { cardW: SLOT_W, cardH: CARD_H, gapY: GAP_Y }),
-    [model, focusId, chain],
+      : layoutFamily(model as unknown as FamilyData, focusId, { cardW: SLOT_W, cardH: CARD_H, gapY: GAP_Y, kin }),
+    [model, focusId, chain, kin],
   );
 
   // Людина в центрі завжди стоїть у точці (0, 0). Тоді після кліку картки самі
@@ -115,8 +118,9 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
     return lines.map((l, i) => roundedPath(l.points, LINK_R, hops[i]));
   }, [layout, origin]);
 
-  // Межі поколінь на фоні. Ряди завжди стоять на кратних відстанях від людини в центрі, тож ключ – це
-  // положення лінії: коли міняється центр, лінії лишаються на місці, з'являються чи зникають лише крайні.
+  // Межі поколінь на фоні. Ряди стоять на кратних відстанях від людини в центрі (крім усієї кровної рідні, де
+  // проміжки бувають вищі), тож ключ – це положення лінії: коли міняється центр, лінії лишаються на місці,
+  // з'являються чи зникають лише крайні.
   const genLines = useMemo(() => generationLines(layout.people.map(p => p.y), GAP_Y).map(y => y - origin.y), [layout, origin]);
 
   // Діти різних шлюбів: пунктир між точками шлюбів спільного батька чи матері. У стислому ланцюжку зайвий.
@@ -163,12 +167,16 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
     return { w: r.width, h: r.height };
   };
   const fitTransform = () => {
-    // Знизу лишаємо місце під кнопки масштабу.
-    const { w, h } = size(), b = boundsRef.current, pad = 16, bottom = 76;
-    const k = Math.min(1.2, (w - 2 * pad) / (b.x1 - b.x0), (h - pad - bottom) / (b.y1 - b.y0));
-    const cy = pad + (h - pad - bottom) / 2;
+    // Знизу лишаємо місце під кнопки масштабу, а на вузькому екрані й зверху – під перемикач «Уся кровна рідня».
+    const { w, h } = size(), b = boundsRef.current, pad = 16, top = w < 800 ? 76 : pad, bottom = 76;
+    const k = Math.min(1.2, (w - 2 * pad) / (b.x1 - b.x0), (h - top - bottom) / (b.y1 - b.y0));
+    const cy = top + (h - top - bottom) / 2;
     return zoomIdentity.translate(w / 2 - k * (b.x0 + b.x1) / 2, cy - k * (b.y0 + b.y1) / 2).scale(k);
   };
+  // Дуже широку схему можна зменшити сильніше, ніж звичайно, – щоб уся вмістилася.
+  useEffect(() => {
+    zoomRef.current?.scaleExtent([Math.min(MIN_ZOOM, fitTransform().k), 3]);
+  }, [layout, origin]);
   const centerTransform = (k = 1) => {
     const { w, h } = size();
     return zoomIdentity.translate(w / 2, h / 2).scale(k);
@@ -183,7 +191,7 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
 
   useEffect(() => {
     const z = d3zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.12, 3])
+      .scaleExtent([MIN_ZOOM, 3])
       .clickDistance(6)
       .on('zoom', e => viewRef.current?.setAttribute('transform', e.transform.toString()));
     const svg = select(svgRef.current!);
@@ -258,7 +266,7 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
               <line key={Math.round(y)} x1={-GEN_LINE_REACH} x2={GEN_LINE_REACH} y1={y} y2={y} vectorEffect="non-scaling-stroke" />
             ))}
           </g>
-          <g key={`links:${focusId}`} className="tree-links">
+          <g key={`links:${focusId}:${kin}`} className="tree-links">
             {layout.unions.map(u => {
               const ux = X(u.x), uy = Y(u.y), dy = uy + UNION_DY;
               const f = famById.get(u.famId);

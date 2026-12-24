@@ -52,6 +52,8 @@ const uk = {
   pathBar: 'Ланцюжок на схемі',
   pathViews: { tree: 'Як є', near: 'Ближче', chain: 'Лише ланцюжок' },
   hide: 'Сховати',
+  allKin: 'Уся кровна рідня',
+  allKinHint: 'Показати нащадків усіх предків, а не лише дідів і баб',
 
   tree: 'Родовідне дерево',
   zoomOut: 'Зменшити',
@@ -237,6 +239,8 @@ const en: Text = {
   pathBar: 'Chain on the tree',
   pathViews: { tree: 'As is', near: 'Closer', chain: 'Chain only' },
   hide: 'Hide',
+  allKin: 'All blood relatives',
+  allKinHint: 'Show the descendants of every ancestor, not only of the grandparents',
 
   tree: 'Family tree',
   zoomOut: 'Zoom out',

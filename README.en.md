@@ -9,6 +9,7 @@ The site reads a plain [GEDCOM](https://en.wikipedia.org/wiki/GEDCOM) file (`.ge
 ## Features
 
 - **A tree that keeps each generation in one row.** The father's side on the left, the mother's side on the right, and in the middle the person in focus with their parents, siblings and cousins. Clicking a person puts them in the centre. Zoom, pan and a "Whole tree" button.
+- **Close family or all blood relatives.** At first the tree shows the descendants of the grandparents and the direct line of ancestors; the "All blood relatives" switch above the tree adds the descendants of every ancestor of the person in the centre. The device remembers its last position.
 - **Person card:** names (including maiden and married names), dates, places, occupation, notes, sources and closest relatives.
 - **"How are they related…":** the relationship between two people, named in Ukrainian or English (great-uncle, first cousin once removed), plus the chain between them highlighted on the tree. If there are several links, each one is shown.
 - **Search** by first name, patronymic and both surnames.

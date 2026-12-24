@@ -6,7 +6,11 @@
 //   [брати й сестри батька] [батько + мати] [брати й сестри матері]
 // Його розкладає d3-flextree, а діди й баби додаються зверху над дітьми.
 // Вище за дідів і баб – лише пряма лінія предків: пара батьків над кожним, без їхніх інших дітей.
+//
+// kin: 'all' – уся кровна рідня: до цієї ж схеми додаються нащадки всіх предків. Пряма лінія стоїть там само,
+// а брати й сестри кожного предка зі своїми нащадками – збоку від усього, що вже є в їхніх рядах.
 import { flextree } from 'd3-flextree';
+import { placeRows } from './laneRows';
 
 export interface Indi { id: string; famc?: string; fams?: string[] }
 export interface Fam { id: string; husb?: string; wife?: string; children?: string[] }
@@ -27,10 +31,24 @@ export interface PlacedUnion {
 export interface FamilyLayout {
   people: PlacedPerson[]; links: PlacedLink[]; unions: PlacedUnion[]; width: number; height: number;
 }
-export interface LayoutOptions { cardW: number; cardH: number; gapX: number; gapY: number }
+/** Кого показувати: near – нащадків дідів і баб та пряму лінію предків, all – нащадків усіх предків. */
+export type KinScope = 'near' | 'all';
+export interface LayoutOptions { cardW: number; cardH: number; gapX: number; gapY: number; kin?: KinScope }
 
 /** Людина з партнерами поруч; fams – шлюби, дітей яких малюємо під блоком. */
 interface Block { members: string[]; fams: Fam[]; children: Block[]; anchor: string }
+
+/**
+ * Пара предків над своєю дитиною. Відстані – від лінії, що спускається до дитини: left – до лівого краю блоку,
+ * dx – до лінії від батьків кожного з ids (самої пари), rows[k] – від і до в ряду k над парою (0 – сама пара).
+ * members і fams ширші за саму пару лише для всієї кровної рідні: з іншими шлюбами кожного.
+ */
+interface Anc {
+  fam: Fam; ids: string[]; members: string[]; fams: Fam[];
+  up: (Anc | undefined)[]; left: number; dx: number[]; rows: [number, number][];
+}
+/** З якого боку схеми ставити рідню предка; both – обабіч (інших ліній предків там немає). */
+type Side = 'left' | 'right' | 'both';
 
 const DEFAULTS: LayoutOptions = { cardW: 120, cardH: 64, gapX: 20, gapY: 56 };
 
@@ -47,8 +65,22 @@ export function layoutFamily(data: FamilyData, focusId: string, options: Partial
   /** Чи відомий хоч один із батьків. Сім'я лише з дітьми – брати й сестри з невідомими батьками. */
   const hasParents = (f?: Fam) => !!f && !!(f.husb || f.wife);
 
+  const all = o.kin === 'all';
+
   const drawnFams = new Set<string>();
   const take = (fams: Fam[]) => fams.filter(f => !drawnFams.has(f.id) && drawnFams.add(f.id));
+
+  // Для всієї рідні: сім'ї прямої лінії. Коли в прямій лінії обидва шлюби однієї людини (нащадки одружилися
+  // між собою), другий не ставимо поруч із першим: він має своє місце над своєю дитиною, разом зі своїми предками.
+  const direct = new Set<string>();
+  const markDirect = (id?: string) => {
+    const f = parentsFam(id);
+    if (!f || direct.has(f.id)) return;
+    direct.add(f.id);
+    markDirect(f.husb);
+    markDirect(f.wife);
+  };
+  if (all) markDirect(focusId);
 
   // Блок однієї людини: [перший партнер, людина, другий, третій…] при кількох шлюбах.
   const blockOf = (id: string): Block => {
@@ -68,8 +100,8 @@ export function layoutFamily(data: FamilyData, focusId: string, options: Partial
   const coupleOf = (main: Fam, mateRight = false): { members: string[]; fams: Fam[] } => {
     const pivot = (main.husb ?? main.wife)!;
     const mate = partner(main, pivot);
-    const pivotOthers = new Set(take(famsOf(pivot).filter(f => f.id !== main.id)).map(f => f.id));
-    const mateOthers = mate ? take(famsOf(mate).filter(f => f.id !== main.id)) : [];
+    const pivotOthers = new Set(take(famsOf(pivot).filter(f => f.id !== main.id && !direct.has(f.id))).map(f => f.id));
+    const mateOthers = mate ? take(famsOf(mate).filter(f => f.id !== main.id && !direct.has(f.id))) : [];
     drawnFams.add(main.id);
 
     type Slot = { id?: string; fam?: Fam };
@@ -89,6 +121,40 @@ export function layoutFamily(data: FamilyData, focusId: string, options: Partial
     return { members: row.flatMap(s => s.id ?? []), fams: row.flatMap(s => s.fam ?? []) };
   };
 
+  const blockW = (n: number) => n * o.cardW;
+
+  // Предки над дідами й бабами. Пара батьків стоїть над дитиною; якщо предки двох людей
+  // не вміщаються в ряду, їх розсуваємо в боки (лінія до дитини йде уступом).
+  const ancestry = (id: string): Anc | undefined => {
+    const f = parentsFam(id);
+    if (!f || drawnFams.has(f.id)) return undefined;
+    // Батьки невідомі: показуємо лише точку, від якої йдуть лінії до братів і сестер, якщо вони є.
+    if (!hasParents(f) && !(all && (f.children ?? []).length > 1)) return undefined;
+    drawnFams.add(f.id);
+    const ids = [f.husb, f.wife].filter((p): p is string => !!p);
+    const { members, fams } = all && ids.length ? coupleOf(f) : { members: ids, fams: [f] };
+    const up = ids.map(ancestry);
+    const width = blockW(Math.max(1, members.length));
+    const inBlock = ids.map(p => (members.indexOf(p) + 0.5) * o.cardW);
+    const stem = !ids.length ? width / 2
+      : Math.abs(inBlock[0] - inBlock[inBlock.length - 1]) > o.cardW + 1 ? Math.max(...inBlock) - o.cardW / 2
+      : inBlock.reduce((a, b) => a + b, 0) / inBlock.length;
+    const left = -stem;
+    const dx = inBlock.map(x => x - stem);
+    if (up[0] && up[1]) {
+      let over = -Infinity;
+      for (let k = 0; k < Math.min(up[0].rows.length, up[1].rows.length); k++)
+        over = Math.max(over, up[0].rows[k][1] + dx[0] + o.gapX - (up[1].rows[k][0] + dx[1]));
+      if (over > 0) { dx[0] -= over / 2; dx[1] += over / 2; }
+    }
+    const rows: [number, number][] = [[left, left + width]];
+    up.forEach((u, i) => u?.rows.forEach(([a, b], k) => {
+      const r = rows[k + 1] ?? [Infinity, -Infinity];
+      rows[k + 1] = [Math.min(r[0], a + dx[i]), Math.max(r[1], b + dx[i])];
+    }));
+    return { fam: f, ids, members, fams, up, left, dx, rows };
+  };
+
   const ownParents = parentsFam(focusId);
   const parents = hasParents(ownParents) ? ownParents : undefined;
   const paternal = parentsFam(parents?.husb);
@@ -103,6 +169,12 @@ export function layoutFamily(data: FamilyData, focusId: string, options: Partial
   };
   // Спершу позначаємо шлюби предків, щоб їх не намалювало двічі.
   const tops = [paternal, maternal].map(top);
+  // Предки кожного з дідів і баб. Для всієї рідні – ще до нащадків: шлюб предка має стояти в прямій лінії,
+  // навіть якщо до нього можна дійти й через бічну гілку (шлюб між родичами).
+  const ancestorsOf = () => [paternal, maternal].map((f, i) => (tops[i]?.members.length && f
+    ? [f.husb, f.wife].map(id => (id ? { id, a: ancestry(id) } : undefined))
+    : []));
+  const early = all ? ancestorsOf() : undefined;
   // Брати й сестри самої людини, чиїх батьків не знаємо: точка над ними, людина серед них.
   const unknownTop = parents ? undefined : top(ownParents);
   // Без відомих батьків посередині стоїть сама людина з партнером; беремо всю пару, щоб
@@ -130,7 +202,6 @@ export function layoutFamily(data: FamilyData, focusId: string, options: Partial
   };
 
   const rowH = o.cardH + o.gapY;
-  const blockW = (n: number) => n * o.cardW;
   const layout = flextree<Block>({
     nodeSize: n => [blockW(Math.max(1, n.data.members.length)), rowH],
     spacing: () => o.gapX,
@@ -164,8 +235,7 @@ export function layoutFamily(data: FamilyData, focusId: string, options: Partial
       ? Math.max(...xs) - o.cardW / 2 // партнери не сусідні: лінія від дальшого
       : xs.reduce((a, b) => a + b, 0) / xs.length;
   };
-  const connect = (f: Fam, at: (id: string) => number, members: string[], generation: number) => {
-    const x = unionX(f, at, members);
+  const connect = (f: Fam, at: (id: string) => number, members: string[], generation: number, x = unionX(f, at, members)) => {
     const partners = [f.husb, f.wife].flatMap(p => (p && members.includes(p) ? [at(p)] : []));
     unions.push({ famId: f.id, x, y: generation * rowH + o.cardH, partners });
     for (const c of f.children ?? []) {
@@ -212,46 +282,27 @@ export function layoutFamily(data: FamilyData, focusId: string, options: Partial
   });
   if (unknownTop) connect(unknownTop.fams[0], () => 0, [], 0);
 
-  // Предки над дідами й бабами. Пара батьків стоїть над дитиною; якщо предки двох людей
-  // не вміщаються в ряду, їх розсуваємо в боки (лінія до дитини йде уступом).
-  // rows[k] – від і до в ряду k над парою (0 – сама пара), відносно середини пари;
-  // dx – де стоїть середина пари батьків кожного з подружжя.
-  type Anc = { fam: Fam; ids: string[]; up: (Anc | undefined)[]; dx: number[]; rows: [number, number][] };
-  const ancestry = (id: string): Anc | undefined => {
-    const f = parentsFam(id);
-    if (!f || !hasParents(f) || drawnFams.has(f.id)) return undefined;
-    drawnFams.add(f.id);
-    const ids = [f.husb, f.wife].filter((p): p is string => !!p);
-    const up = ids.map(ancestry);
-    const dx = ids.length === 2 ? [-o.cardW / 2, o.cardW / 2] : [0];
-    if (up[0] && up[1]) {
-      let over = -Infinity;
-      for (let k = 0; k < Math.min(up[0].rows.length, up[1].rows.length); k++)
-        over = Math.max(over, up[0].rows[k][1] + dx[0] + o.gapX - (up[1].rows[k][0] + dx[1]));
-      if (over > 0) { dx[0] -= over / 2; dx[1] += over / 2; }
+  /** Пари предків, над чиїми дітьми вже стоїть картка: для всієї рідні далі додаємо їхніх інших дітей. */
+  const spine: { a: Anc; at: (id: string) => number; center: number; generation: number; childId: string; childX: number; side: Side }[] = [];
+  const placeAncestry = (a: Anc, center: number, generation: number, childId: string, childX: number, side: Side) => {
+    const at = place(a.members, center + (a.left + blockW(a.members.length) / 2), generation);
+    if (all) {
+      spine.push({ a, at, center, generation, childId, childX, side });
+    } else {
+      const y0 = generation * rowH + o.cardH, y1 = (generation + 1) * rowH, mid = y0 + o.gapY / 2;
+      unions.push({ famId: a.fam.id, x: center, y: y0, partners: a.ids.map(at) });
+      links.push({ famId: a.fam.id, childId, points: [[center, y0], [center, mid], [childX, mid], [childX, y1]] });
     }
-    const half = blockW(ids.length) / 2;
-    const rows: [number, number][] = [[-half, half]];
-    up.forEach((u, i) => u?.rows.forEach(([a, b], k) => {
-      const r = rows[k + 1] ?? [Infinity, -Infinity];
-      rows[k + 1] = [Math.min(r[0], a + dx[i]), Math.max(r[1], b + dx[i])];
-    }));
-    return { fam: f, ids, up, dx, rows };
+    a.up.forEach((u, i) => u && placeAncestry(u, center + a.dx[i], generation - 1, a.ids[i], at(a.ids[i]), sideOf(side, a.up, i)));
   };
-  const placeAncestry = (a: Anc, center: number, generation: number, childId: string, childX: number) => {
-    const at = place(a.ids, center, generation);
-    const y0 = generation * rowH + o.cardH, y1 = (generation + 1) * rowH, mid = y0 + o.gapY / 2;
-    unions.push({ famId: a.fam.id, x: center, y: y0, partners: a.ids.map(at) });
-    links.push({ famId: a.fam.id, childId, points: [[center, y0], [center, mid], [childX, mid], [childX, y1]] });
-    a.up.forEach((u, i) => u && placeAncestry(u, center + a.dx[i], generation - 1, a.ids[i], at(a.ids[i])));
-  };
+  /** Рідня чоловіка ліворуч, дружини праворуч – доки обидва боки вільні; далі лінія лишається на своєму боці. */
+  const sideOf = (side: Side, pair: (Anc | undefined)[], i: number): Side =>
+    (side === 'both' && pair[0] && pair[1] ? (i ? 'right' : 'left') : side);
   // Предки всіх дідів і баб – зліва направо; кожне дерево предків правіше за попередні.
-  const lines = [paternal, maternal].flatMap((f, i) => (tops[i]?.members.length && f
-    ? [f.husb, f.wife].flatMap(id => {
-        const a = id ? ancestry(id) : undefined;
-        return a ? [{ id: id!, x: topAt[i](id!), a }] : [];
-      })
-    : []));
+  const lines = (early ?? ancestorsOf()).flatMap((pair, i) => {
+    const side: Side = tops[1 - i] ? (i ? 'right' : 'left') : 'both';
+    return pair.flatMap((p, k) => (p?.a ? [{ id: p.id, x: topAt[i](p.id), a: p.a, side: sideOf(side, pair.map(q => q?.a), k) }] : []));
+  });
   lines.sort((p, q) => p.x - q.x);
   const used: [number, number][] = [];
   const shifts = lines.map(l => {
@@ -264,12 +315,66 @@ export function layoutFamily(data: FamilyData, focusId: string, options: Partial
     return shift;
   });
   const mean = shifts.length ? shifts.reduce((a, b) => a + b, 0) / shifts.length : 0;
-  lines.forEach((l, j) => placeAncestry(l.a, l.x + shifts[j] - mean, -1, l.id, l.x));
+  lines.forEach((l, j) => placeAncestry(l.a, l.x + shifts[j] - mean, -1, l.id, l.x, l.side));
+
+  if (all) {
+    // Зайняте в кожному ряду: від найлівішої до найправішої картки. Гілку ставимо впритул зовні, тож накладань немає.
+    const taken = new Map<number, [number, number]>();
+    const occupy = (row: number, x0: number, x1: number) => {
+      const r = taken.get(row) ?? [Infinity, -Infinity];
+      taken.set(row, [Math.min(r[0], x0), Math.max(r[1], x1)]);
+    };
+    for (const p of people) occupy(p.generation, p.x, p.x + o.cardW);
+    for (const s of spine) if (!s.a.members.length) occupy(s.generation, s.center - o.cardW / 2, s.center + o.cardW / 2);
+
+    const placeBranch = (block: Block, row: number, right: boolean) => {
+      const branch = layout.hierarchy(block, b => b.children);
+      layout(branch);
+      const extent = new Map<number, [number, number]>();
+      branch.each(n => {
+        const half = blockW(n.data.members.length) / 2, r = extent.get(row + n.depth) ?? [Infinity, -Infinity];
+        extent.set(row + n.depth, [Math.min(r[0], n.x - half), Math.max(r[1], n.x + half)]);
+      });
+      const shifts = [...extent].flatMap(([k, [x0, x1]]) => {
+        const r = taken.get(k);
+        return r ? [right ? r[1] + o.gapX - x0 : r[0] - o.gapX - x1] : [];
+      });
+      const shift = right ? Math.max(...shifts) : Math.min(...shifts);
+      for (const [k, [x0, x1]] of extent) occupy(k, x0 + shift, x1 + shift);
+      const nodes: { block: Block; at: (id: string) => number; generation: number }[] = [];
+      branch.each(n => {
+        const at = place(n.data.members, n.x + shift, row + n.depth);
+        bloodX.set(n.data.anchor, at(n.data.anchor));
+        nodes.push({ block: n.data, at, generation: row + n.depth });
+      });
+      for (const n of nodes) for (const f of n.block.fams) connect(f, n.at, n.block.members, n.generation);
+    };
+
+    // Від найближчих предків до найдальших: дальша рідня стоїть далі від середини, і лінії не заходять у чужі гілки.
+    // В одному поколінні першим іде той, хто ближче до свого краю схеми.
+    spine.sort((p, q) => q.generation - p.generation || (p.side === 'right' ? q.childX - p.childX : p.childX - q.childX));
+    for (const s of spine) {
+      const kids = s.a.fams.flatMap(f => f.children ?? []), self = kids.indexOf(s.childId);
+      // Обабіч – у порядку народження: старші ліворуч, молодші праворуч. З одного боку – той самий порядок зліва направо.
+      const isLeft = (i: number) => (s.side === 'both' ? i < self : s.side === 'left');
+      const siblings = kids.map((id, i) => ({ id, left: isLeft(i) })).filter(k => k.id !== s.childId);
+      const row = s.generation + 1;
+      const blocks = siblings.map(k => ({ block: blockOf(k.id), left: k.left }));
+      for (const b of blocks.filter(b => b.left).reverse()) placeBranch(b.block, row, false);
+      for (const b of blocks.filter(b => !b.left)) placeBranch(b.block, row, true);
+      bloodX.set(s.childId, s.childX);
+      for (const f of s.a.fams) connect(f, s.at, s.a.members, s.generation, f === s.a.fam ? s.center : undefined);
+    }
+  }
 
   const minX = Math.min(...people.map(p => p.x));
   for (const p of people) p.x -= minX;
   for (const l of links) for (const pt of l.points) pt[0] -= minX;
   for (const u of unions) { u.x -= minX; u.partners = u.partners.map(x => x - minX); }
+  if (all) {
+    placeRows(people, links, unions, { cardH: o.cardH, gapY: o.gapY, gapX: o.gapX, rowH });
+    return sized(people, links, unions, o);
+  }
   // Предки стоять у рядах -1, -2…: зсуваємо все так, щоб верхній ряд став нульовим.
   const minGen = Math.min(...people.map(p => p.generation));
   if (minGen < 0) {
@@ -284,12 +389,14 @@ export function layoutFamily(data: FamilyData, focusId: string, options: Partial
     for (const l of links) for (const pt of l.points) pt[1] -= o.cardH;
     for (const u of unions) u.y -= o.cardH;
   }
-  return {
-    people, links, unions,
-    width: Math.max(...people.map(p => p.x)) + o.cardW,
-    height: Math.max(...people.map(p => p.y)) + o.cardH,
-  };
+  return sized(people, links, unions, o);
 }
+
+const sized = (people: PlacedPerson[], links: PlacedLink[], unions: PlacedUnion[], o: LayoutOptions): FamilyLayout => ({
+  people, links, unions,
+  width: Math.max(...people.map(p => p.x)) + o.cardW,
+  height: Math.max(...people.map(p => p.y)) + o.cardH,
+});
 
 /**
  * Кого поставити в центр, щоб на схемі було видно якомога більше людей з ids

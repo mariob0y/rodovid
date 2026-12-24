@@ -13,12 +13,13 @@ import { FamilyTree } from './FamilyTree';
 import { readExtras, readNotes, type PersonExtras } from './gedcomExtras';
 import { noteText, readNoteNames } from './noteRefs';
 import { LangContext, TEXT, useLangState } from './i18n';
+import { rememberKinScope, storedKinScope } from './kinScope';
 import { KinshipPanel } from './KinshipPanel';
 import { Loading } from './Loading';
 import { LoginPage } from './LoginPage';
 import { latinFamily } from './localize';
 import { closestChainTree } from './layout/chainLayout';
-import { bestFocus, layoutFamily, type FamilyData } from './layout/familyLayout';
+import { bestFocus, layoutFamily, type FamilyData, type KinScope } from './layout/familyLayout';
 import { PersonPanel } from './PersonPanel';
 import { closedPeople } from './privacy';
 import { SearchDialog } from './SearchDialog';
@@ -65,6 +66,8 @@ export default function App() {
    * так, щоб ланцюжок ішов найкоротше («Ближче»), чи лише сам ланцюжок, стисло.
    */
   const [pathView, setPathView] = useState<'tree' | 'near' | 'chain'>('tree');
+  /** Кого показує дерево: близьку рідню чи всю кровну рідню людини в центрі. Останній вибір пам'ятає пристрій. */
+  const [kinScope, setKinScope] = useState(storedKinScope);
   const [lang, toggleLang] = useLangState();
   const t = TEXT[lang];
   /** Те, що бачить людина: англійською імена й місця латиницею. Зв'язки ті самі, змінюється лише текст. */
@@ -82,9 +85,16 @@ export default function App() {
   const closeKin = () => { setKin(null); setPath(null); };
   // Хто зараз на схемі: картка людини позначає родичів, яких там немає.
   const shown = useMemo(
-    () => new Set(model ? layoutFamily(model as unknown as FamilyData, focusId).people.map(p => p.id) : []),
-    [model, focusId],
+    () => new Set(model ? layoutFamily(model as unknown as FamilyData, focusId, { kin: kinScope }).people.map(p => p.id) : []),
+    [model, focusId, kinScope],
   );
+  /** Відкрита картка людини, якої в новому вигляді немає, закривається: інакше дерево поставило б цю людину в центр. */
+  const changeScope = (scope: KinScope) => {
+    if (selectedId && model && !layoutFamily(model as unknown as FamilyData, focusId, { kin: scope }).people.some(p => p.id === selectedId))
+      setSelectedId(null);
+    setKinScope(scope);
+    rememberKinScope(scope);
+  };
   const [error, setError] = useState<'' | 'noPeople' | 'demoFailed' | 'noGedInZip' | 'badFile'>('');
   /** Повідомлення після експорту (скільки фото не знайшлося). */
   const [notice, setNotice] = useState('');
@@ -435,8 +445,18 @@ export default function App() {
               selectedId={(kin ? kin.to ?? kin.from : selectedId) ?? undefined}
               marked={kin ? [kin.from, kin.to].filter((id): id is string => !!id) : undefined}
               path={path ?? undefined} chainOnly={pathView === 'chain'}
+              kin={near ? 'near' : kinScope}
               onSelect={id => (kin ? id !== kin.from && setKinTo(id) : setSelectedId(id))}
               withDocuments={withDocuments} repressed={repressed} onFocus={setFocusId} homeKey={homeKey} />
+            {/* Поки відкрито «Ким доводиться», над схемою лише його кнопки. */}
+            {!kin && (
+              <div className="path-bar">
+                <button type="button" role="switch" className="round-button scope-switch" aria-checked={kinScope === 'all'}
+                  title={t.allKinHint} onClick={() => changeScope(kinScope === 'all' ? 'near' : 'all')}>
+                  <span className="switch-track" aria-hidden="true" />{t.allKin}
+                </button>
+              </div>
+            )}
             {path && (
               <div className="path-bar" role="group" aria-label={t.pathBar}>
                 {(['tree', 'near', 'chain'] as const).map(v => (
