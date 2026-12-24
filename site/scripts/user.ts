@@ -2,6 +2,7 @@
 //
 //   npm run user -- list
 //   npm run user -- add "Оля" --user        (лише дивиться й експортує)
+//   npm run user -- add "Леся" --full       (як --user, але бачить і закриту лінію, src/privacy.ts)
 //   npm run user -- add "Андрій" --admin    (змінює фото й дати)
 //   npm run user -- password "Оля"          (новий пароль; старі входи Олі закриваються)
 //   npm run user -- role "Оля" admin
@@ -11,14 +12,18 @@
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  findUser, hashPassword, nameKey, nameProblem, passwordProblem, readUsers, writeUsers, type Role,
+  findUser, hashPassword, isRole, nameKey, nameProblem, passwordProblem, readUsers, ROLES, writeUsers, type Role,
 } from '../src/server/auth.ts'
 
 const dataDir = process.env.RODOVID_DATA
   ? resolve(process.env.RODOVID_DATA)
   : fileURLToPath(new URL('../../data/', import.meta.url))
 const file = resolve(dataDir, 'users.json')
-const ROLE_TEXT: Record<Role, string> = { admin: 'адмін (змінює родовід)', user: 'користувач (лише дивиться й експортує)' }
+const ROLE_TEXT: Record<Role, string> = {
+  admin: 'адмін (змінює родовід)',
+  user: 'користувач (лише дивиться й експортує, без закритої лінії)',
+  full: 'повний перегляд (лише дивиться й експортує, бачить і закриту лінію)',
+}
 
 const [command, name, ...rest] = process.argv.slice(2)
 
@@ -52,11 +57,11 @@ try {
     case 'role': {
       const user = existing(users, name)
       const role = rest[0]
-      if (role !== 'admin' && role !== 'user') fail('Роль: admin або user.')
-      if (user.role === 'admin' && role === 'user' && users.filter(u => u.role === 'admin').length === 1) {
+      if (!isRole(role)) fail('Роль: admin, user або full.')
+      if (user.role === 'admin' && role !== 'admin' && users.filter(u => u.role === 'admin').length === 1) {
         fail('Це останній адмін: спершу додайте іншого.')
       }
-      user.role = role as Role
+      user.role = role
       await writeUsers(file, users)
       console.log(`${user.name} тепер ${ROLE_TEXT[user.role]}.`)
       break
@@ -73,9 +78,10 @@ try {
         'Акаунти сайту (data/users.json):',
         '  npm run user -- list',
         '  npm run user -- add "Ім\'я" --user     лише дивиться й експортує',
+        '  npm run user -- add "Ім\'я" --full     те саме, але бачить і закриту лінію',
         '  npm run user -- add "Ім\'я" --admin    змінює фото й дати',
         '  npm run user -- password "Ім\'я"',
-        '  npm run user -- role "Ім\'я" admin|user',
+        '  npm run user -- role "Ім\'я" admin|user|full',
         '  npm run user -- remove "Ім\'я"',
       ].join('\n'))
       if (command) process.exitCode = 1
@@ -97,8 +103,9 @@ function existing(users: Awaited<ReturnType<typeof readUsers>>, value: string | 
 }
 
 function roleFlag(args: string[]): Role {
-  if (args.includes('--admin') === args.includes('--user')) fail('Додайте --admin або --user.')
-  return args.includes('--admin') ? 'admin' : 'user'
+  const picked = ROLES.filter(r => args.includes('--' + r))
+  if (picked.length !== 1) fail('Додайте одне з трьох: --admin, --user або --full.')
+  return picked[0]
 }
 
 function fail(message: string): never {

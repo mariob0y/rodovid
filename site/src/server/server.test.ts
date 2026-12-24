@@ -17,7 +17,7 @@ import { byteRange } from './family'
 
 const site = fileURLToPath(new URL('../../', import.meta.url))
 
-/** Тимчасова папка даних: вигадана родина й два акаунти. */
+/** Тимчасова папка даних: вигадана родина й три акаунти. */
 async function dataDir() {
   const dir = await mkdtemp(join(tmpdir(), 'rodovid-server-'))
   await mkdir(join(dir, 'media'))
@@ -25,6 +25,7 @@ async function dataDir() {
   await writeUsers(join(dir, 'users.json'), [
     { name: 'admin', role: 'admin', hash: await hashPassword('admin-test-pass') },
     { name: 'user', role: 'user', hash: await hashPassword('user-test-pass') },
+    { name: 'full', role: 'full', hash: await hashPassword('full-test-pass') },
   ])
   return dir
 }
@@ -53,7 +54,7 @@ function accessSuite(title: string, start: () => Promise<Running>) {
     const cookies: Record<string, string> = {}
     beforeAll(async () => {
       run = await start()
-      for (const [name, password] of [['admin', 'admin-test-pass'], ['user', 'user-test-pass']]) {
+      for (const [name, password] of [['admin', 'admin-test-pass'], ['user', 'user-test-pass'], ['full', 'full-test-pass']]) {
         const r = await login(run.base, name, password)
         expect(r.status).toBe(200)
         cookies[name] = r.headers.get('set-cookie')!.split(';')[0]
@@ -63,7 +64,7 @@ function accessSuite(title: string, start: () => Promise<Running>) {
       await run?.close()
       if (run) await rm(run.dir, { recursive: true, force: true })
     })
-    const call = (method: string, path: string, who?: 'admin' | 'user', init: RequestInit = {}) =>
+    const call = (method: string, path: string, who?: 'admin' | 'user' | 'full', init: RequestInit = {}) =>
       fetch(run.base + path, {
         ...init, method,
         headers: { ...(who ? { Cookie: cookies[who] } : {}), ...(init.headers as Record<string, string>) },
@@ -84,9 +85,55 @@ function accessSuite(title: string, start: () => Promise<Running>) {
         ['DELETE', '/family.ged'], ['PATCH', '/local/new-feature'], ['POST', '/anything'], ['PUT', '/media/I1.jpg'],
       ]) {
         expect((await call(method, path, 'user', dates)).status, `${method} ${path} (user)`).toBe(403)
+        expect((await call(method, path, 'full', dates)).status, `${method} ${path} (full)`).toBe(403)
         expect((await call(method, path, undefined, dates)).status, `${method} ${path} (nobody)`).toBe(401)
       }
       expect(await readFile(join(run.dir, 'family.ged'), 'utf8')).toBe(before)
+    })
+
+    it('shows a private line, its photos and documents only to the admin and to a full account', async () => {
+      const file = join(run.dir, 'family.ged')
+      const before = await readFile(file, 'utf8')
+      await writeFile(file, before
+        .replace(/0 @I20@ INDI\r?\n/, '$&1 RESN privacy\n1 FAMC @F90@\n1 OBJE\n2 FILE I20.jpg\n')
+        .replace('0 TRLR', `0 @I90@ INDI
+1 NAME Гнат /Закритий/
+1 OBJE
+2 FILE I90.jpg
+1 FAMS @F90@
+1 SOUR @S90@
+0 @F90@ FAM
+1 HUSB @I90@
+1 CHIL @I20@
+0 @S90@ SOUR
+1 TITL Закрита книга
+1 OBJE
+2 FILE docs/closed.pdf
+0 TRLR`))
+      await mkdir(join(run.dir, 'media', 'docs'), { recursive: true })
+      for (const name of ['I20.jpg', 'I90.jpg', 'stray.jpg', 'docs/closed.pdf']) await writeFile(join(run.dir, 'media', name), 'x')
+      for (const who of ['admin', 'full'] as const) {
+        expect(await (await call('GET', '/family.ged', who)).text()).toContain('Гнат /Закритий/')
+        for (const path of ['/media/I20.jpg', '/media/I90.jpg', '/media/docs/closed.pdf']) {
+          expect((await call('GET', path, who)).status, `${path} (${who})`).toBe(200)
+        }
+      }
+      const open = await (await call('GET', '/family.ged', 'user')).text()
+      expect(open).toContain('0 @I20@ INDI')
+      expect(open).not.toMatch(/Закрит|I90|F90|S90|RESN/)
+      expect((await call('GET', '/media/I20.jpg', 'user')).status).toBe(200)
+      for (const path of [
+        '/media/I90.jpg', '/media/i90.JPG', '/media/docs/../I90.jpg', '/media/docs%2F..%2FI90.jpg', '/media//I90.jpg', '/media/docs/closed.pdf',
+        '/media/docs%5Cclosed.pdf', '/media/stray.jpg', '/media/I90.jpg?v=1',
+      ]) {
+        expect((await call('GET', path, 'user')).status, path).toBe(404)
+        expect((await call('HEAD', path, 'user')).status, path).toBe(404)
+      }
+      expect((await call('GET', '/family.ged')).status).toBe(401)
+      expect((await call('GET', '/media/I90.jpg')).status).toBe(401)
+      // Позначку знято – файл змінився, і користувач знову бачить усе.
+      await writeFile(file, before)
+      expect(await (await call('GET', '/family.ged', 'user')).text()).toBe(before)
     })
 
     it('lets the admin change dates', async () => {

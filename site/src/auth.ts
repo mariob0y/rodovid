@@ -1,7 +1,8 @@
 /** Вхід з боку сторінки. Сам вхід і права перевіряє сервер (src/server/auth.ts), тут лише запити до нього. */
 import { offlineSince, servedOffline } from './offline/register';
 
-export type Role = 'admin' | 'user';
+/** full – як user, але бачить і закриту лінію (privacy.ts); що кому віддати, вирішує сервер. */
+export type Role = 'admin' | 'user' | 'full';
 export type Account = { name: string; role: Role };
 
 export type AuthState =

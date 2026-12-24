@@ -63,9 +63,13 @@ fly ssh console
 ```sh
 node scripts/user.ts add "Андрій" --admin
 node scripts/user.ts add "Оля" --user
+node scripts/user.ts add "Леся" --full    # бачить і закриту лінію (README, «Вхід»)
 node scripts/user.ts list
 exit
 ```
+
+Якщо в родоводі з'явилася закрита лінія (`1 RESN privacy`), порядок важливий: спершу `fly deploy` з новим
+кодом, потім новий `family.ged`, і лише тоді акаунт `--full`. Старий код закритої лінії не вирізає.
 
 Тестових акаунтів `admin/admin` і `user/user` на сервері немає й не має бути: `users.json` з
 комп'ютера туди не копіюємо.

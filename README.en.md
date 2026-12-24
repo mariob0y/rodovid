@@ -51,16 +51,20 @@ If `data/family.ged` exists, the dev server opens it, and edits to dates and pho
 
 ### Signing in
 
-The dev server serves the real family and photos only after signing in. There are two kinds of account:
+The dev server serves the real family and photos only after signing in. There are three kinds of account:
 
 - **admin** – sees everything, edits photos and dates, opens their own file;
-- **user** – can only view and export.
+- **user** – can only view and export, without the private line;
+- **full view** (`--full`) – like a user, but also sees the private line.
+
+The private line is the birth family of a person whose record has the standard GEDCOM tag `1 RESN privacy`: everyone sees that person, but only the admin and full view accounts see their parents, ancestors, siblings and those families. The server cuts them out (`src/privacy.ts`) together with their photos, scans and sources, so they never reach an ordinary user's browser. In notes of visible people, mention hidden relatives only with the id in brackets, "Daughter of Hnat (I90)": the server removes the whole note by the id and cannot recognise a bare name. `npm run book` leaves the private line out too; for a book with it, run `node scripts/book.mjs --full`.
 
 The admin adds accounts in a terminal from the `site/` folder; the password is typed there and not shown:
 
 ```bash
 node scripts/user.ts add "Andrii" --admin
 node scripts/user.ts add "Olia" --user
+node scripts/user.ts add "Lesia" --full
 node scripts/user.ts list
 node scripts/user.ts password "Olia"    # new password, old sign-ins are closed
 node scripts/user.ts role "Olia" admin

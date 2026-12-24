@@ -1,7 +1,8 @@
 /**
  * Вхід на сайт: акаунти, паролі, сеанси. Лише для сервера (Node), у браузер не потрапляє.
  *
- * data/users.json – акаунти: ім'я, роль (admin – змінює родовід, user – лише дивиться й експортує)
+ * data/users.json – акаунти: ім'я, роль (admin – змінює родовід, user – лише дивиться й експортує,
+ * full – те саме, що user, але бачить і закриту лінію, privacy.ts)
  * і пароль у вигляді гешу scrypt (сам пароль ніде не зберігається). Додає й змінює їх
  * `npm run user` (scripts/user.ts).
  * data/sessions.json – хто зараз увійшов: геш токена з cookie, ім'я і строк. Самого токена
@@ -11,7 +12,11 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
-export type Role = 'admin' | 'user'
+export const ROLES = ['admin', 'user', 'full'] as const
+export type Role = typeof ROLES[number]
+export const isRole = (v: unknown): v is Role => ROLES.includes(v as Role)
+/** Хто бачить закриті лінії (privacy.ts). Нова роль їх не бачить, поки її не додано сюди. */
+export const seesPrivateLines = (role: Role) => role === 'admin' || role === 'full'
 export type User = { name: string; role: Role; hash: string }
 /** Хто увійшов: це бачить сторінка. */
 export type Account = { name: string; role: Role }
@@ -70,7 +75,7 @@ export function parseUsers(json: string): User[] {
   return data.users.map((u, i) => {
     const { name, role, hash } = (u ?? {}) as Record<string, unknown>
     if (typeof name !== 'string' || nameProblem(name)) throw new Error(`users.json, запис ${i + 1}: погане ім'я.`)
-    if (role !== 'admin' && role !== 'user') throw new Error(`users.json, ${name}: роль має бути admin або user.`)
+    if (!isRole(role)) throw new Error(`users.json, ${name}: роль має бути admin, user або full.`)
     if (typeof hash !== 'string' || !hash.startsWith('scrypt$')) throw new Error(`users.json, ${name}: немає гешу пароля.`)
     return { name: name.normalize('NFC').trim(), role, hash }
   })

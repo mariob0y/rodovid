@@ -1,5 +1,6 @@
 // Книга родоводу для вичитки: два PDF у data/export (для телефона й для друку).
 // Запуск: npm run book. Інша папка даних: RODOVID_DATA=<папка з family.ged>.
+// Закритої лінії (src/privacy.ts) у книзі немає; книга з нею – node scripts/book.mjs --full (окремі файли).
 // PDF друкує Chrome чи Edge у фоні (без вікна); у мережу нічого не йде, фото беруться з data/media.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -34,10 +35,13 @@ if (!browser) {
 // TypeScript-код книги читаємо через Vite, як і тести.
 const vite = await createServer({ root: site, configFile: false, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false } });
 const { familyBook } = await vite.ssrLoadModule('/src/book/familyBook.ts');
+const { publicGedcom } = await vite.ssrLoadModule('/src/privacy.ts');
 const { mediaPath } = await vite.ssrLoadModule('/src/photo.ts');
 await vite.close();
 
-const ged = readFileSync(gedFile, 'utf8');
+const full = process.argv.includes('--full');
+const whole = readFileSync(gedFile, 'utf8');
+const ged = full ? whole : publicGedcom(whole) ?? whole;
 const media = join(data, 'media');
 const photoSrc = file => {
   const rel = mediaPath(file);
@@ -52,7 +56,7 @@ try {
   for (const [format, name] of [['phone', 'Родовід – для телефона.pdf'], ['print', 'Родовід – для друку.pdf']]) {
     const html = join(work, `${format}.html`);
     writeFileSync(html, familyBook(ged, { format, today: new Date(), photoSrc }), 'utf8');
-    const pdf = join(out, name);
+    const pdf = join(out, full ? name.replace('.pdf', ' (повна).pdf') : name);
     rmSync(pdf, { force: true });
     const r = spawnSync(browser, [
       '--headless', '--disable-gpu', '--no-first-run', '--disable-extensions', '--allow-file-access-from-files',

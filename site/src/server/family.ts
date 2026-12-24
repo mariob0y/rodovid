@@ -7,6 +7,7 @@
  * PUT /local/photo/<id> – нове фото людини (форма в картці людини),
  * PUT /local/dates/<id> – дати народження й смерті ({"BIRT": "9 SEP 2023", "DEAT": ""}),
  * PUT /local/metrics/<id> – запис із метричної книги: додати, змінити чи прибрати (metrics.ts).
+ * Закриту лінію (privacy.ts) і її фото й документи бачать лише адмін і роль full.
  * Усе це – лише після входу (auth.ts): без входу сервер не віддає ні імені, ні фото,
  * а змінювати родовід може тільки адмін. Вхід: POST /auth/login, вихід: POST /auth/logout,
  * хто увійшов: GET /auth/me. Акаунти – dataDir/users.json (npm run user), сеанси – dataDir/sessions.json.
@@ -21,9 +22,10 @@ import { isEditableGedDate, setEventDate, type EventTag } from '../dateEdit.ts'
 import {
   cleanRef, isMetricUrl, MAX_REF, MAX_SCAN_BYTES, MAX_SCAN_SIDE, METRIC_TYPES, readMetrics, setMetric, type MetricKind, type MetricRecord,
 } from '../metrics.ts'
+import { mediaOf, publicGedcom } from '../privacy.ts'
 import { jpegSize, MAX_PHOTO_BYTES, PERSON_ID, PHOTO_SIZE, photoFileName, setPhoto, timeStamp } from '../photoEdit.ts'
 import {
-  clearCookie, findUser, hashPassword, nameKey, readCookie, readUsers, sessionCookie, Sessions, Throttle, verifyPassword, writeAccess,
+  clearCookie, findUser, hashPassword, nameKey, readCookie, readUsers, seesPrivateLines, sessionCookie, Sessions, Throttle, verifyPassword, writeAccess,
   type Account,
 } from './auth.ts'
 
@@ -160,6 +162,24 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
       if (!(await stat(join(mediaDir, name)).catch(() => null))) return name
     }
   }
+  /**
+   * Те, що бачить звичайний користувач: родовід без закритих ліній і файли, на які він посилається.
+   * media: null – закритих ліній немає, файли без обмежень. Перечитуємо, лише коли файл змінився.
+   */
+  let seen: { key: string; text: Promise<{ ged: string; media: Set<string> | null }> } | undefined
+  const publicView = async () => {
+    const { mtimeMs, size } = await stat(file)
+    const key = `${mtimeMs}:${size}`
+    if (seen?.key !== key) {
+      const text = readFile(file, 'utf8').then(ged => {
+        const open = publicGedcom(ged)
+        return open === null ? { ged, media: null } : { ged: open, media: mediaOf(open) }
+      })
+      seen = { key, text }
+      text.catch(() => { seen = undefined })
+    }
+    return seen!.text
+  }
   const usersFile = join(dataDir, 'users.json')
   const sessions = new Sessions(join(dataDir, 'sessions.json'))
   const sessionsLoaded = sessions.load()
@@ -248,18 +268,20 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
     }
   }
   const family = async (req: IncomingMessage, res: ServerResponse) => {
+    let who: Account
     try {
-      await signedIn(req)
+      who = await signedIn(req)
     } catch (e) {
       if (!(e instanceof HttpError)) console.error('[rodovid] вхід:', e)
       return sendJson(res, e instanceof HttpError ? e.status : 500, { error: e instanceof HttpError ? e.message : 'Помилка на сервері.' })
     }
     try {
-      const text = await readFile(file)
+      const text = seesPrivateLines(who.role) ? await readFile(file) : (await publicView()).ged
       res.setHeader('Content-Type', 'text/plain; charset=utf-8')
       res.setHeader('Cache-Control', 'no-store')
       res.end(text)
-    } catch {
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.error('[rodovid] родовід:', e)
       res.statusCode = 404
       res.end()
     }
@@ -356,7 +378,8 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
     }
   }
   const media = async (req: IncomingMessage, res: ServerResponse, rest: string) => {
-    if (!(await account(req).catch(() => null))) {
+    const who = await account(req).catch(() => null)
+    if (!who) {
       res.statusCode = 401
       return res.end()
     }
@@ -368,6 +391,11 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
       document = !!DOCUMENT_TYPES[ext]
       const rel = relative(mediaDir, path)
       if (!type || !rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error('not an image or document in data/media')
+      // Файл закритої лінії – така сама відповідь, як на файл, якого немає.
+      if (!seesPrivateLines(who.role)) {
+        const { media } = await publicView()
+        if (media && !media.has(rel.replace(/\\/g, '/'))) throw new Error('not in the tree this account sees')
+      }
     } catch {
       res.statusCode = 404
       return res.end()
