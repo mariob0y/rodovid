@@ -1,5 +1,7 @@
 import type { DocumentInfo, PersonExtras } from './gedcomExtras';
 
+export type CaseStatus = 'have' | 'found' | 'missing';
+
 /** Одна архівна справа й усі родичі, які в ній записані: родину часто вивозили за однією справою. */
 export interface CaseGroup {
   /** Номер справи: «П-100». */
@@ -9,6 +11,10 @@ export interface CaseGroup {
   people: string[];
   /** Скани PDF цієї справи. Порожньо – справи в нас ще немає. */
   documents: DocumentInfo[];
+  /** Посилання на картку справи в електронному каталозі архіву. */
+  links: string[];
+  /** Є скан у нас, знайдено в архіві без скану, чи ще немає. */
+  status: CaseStatus;
 }
 
 /** Один ешелон і всі родичі, яких ним вивезли. */
@@ -27,6 +33,7 @@ export interface EchelonGroup {
 
 export interface CaseSummary {
   have: CaseGroup[];
+  found: CaseGroup[];
   missing: CaseGroup[];
   /** Репресовані, чия справа невідома. */
   unknown: string[];
@@ -37,7 +44,7 @@ export interface CaseSummary {
   people: string[];
 }
 
-export const CASE_FILTERS = ['all', 'have', 'missing', 'unknown'] as const;
+export const CASE_FILTERS = ['all', 'have', 'found', 'missing', 'unknown'] as const;
 export type CaseFilter = typeof CASE_FILTERS[number];
 export const ECHELON_FILTERS = ['all', 'known', 'unknown'] as const;
 export type EchelonFilter = typeof ECHELON_FILTERS[number];
@@ -49,10 +56,12 @@ const addDocuments = (to: DocumentInfo[], from: DocumentInfo[]) => {
 /**
  * Зведення справ і ешелонів репресованих. Справу впізнаємо за записом «номер, архів» (без огляду на регістр, пробіли
  * й дефіси), тож та сама справа в кількох родичів тут одна. Справа «є», коли хоч в одного з них запис «Архівна справа»
- * посилається на джерело зі сканом PDF. Ешелон – за номером.
+ * посилається на джерело зі сканом PDF; «знайдено» – коли скану ще немає, але справа позначена посиланням чи приміткою
+ * про наявність в архіві. Ешелон – за номером.
  */
 export function collectCases(extras: Map<string, PersonExtras>): CaseSummary {
   const groups = new Map<string, CaseGroup>();
+  const foundKeys = new Set<string>();
   const trains = new Map<string, EchelonGroup>();
   const unknown: string[] = [], noEchelon: string[] = [], people: string[] = [];
   for (const [id, e] of extras) {
@@ -65,11 +74,17 @@ export function collectCases(extras: Map<string, PersonExtras>): CaseSummary {
       const at = c.ref.indexOf(',');
       let g = groups.get(key);
       if (!g) {
-        g = { number: (at < 0 ? c.ref : c.ref.slice(0, at)).trim(), archive: at < 0 ? '' : c.ref.slice(at + 1).trim(), people: [], documents: [] };
+        g = {
+          number: (at < 0 ? c.ref : c.ref.slice(0, at)).trim(),
+          archive: at < 0 ? '' : c.ref.slice(at + 1).trim(),
+          people: [], documents: [], links: [], status: 'missing',
+        };
         groups.set(key, g);
       }
       if (!g.people.includes(id)) g.people.push(id);
       addDocuments(g.documents, c.documents);
+      for (const url of c.links) if (!g.links.includes(url)) g.links.push(url);
+      if (c.found) foundKeys.add(key);
     }
     for (const { documents, page, ...train } of e.repression.echelons) {
       let g = trains.get(train.number);
@@ -79,16 +94,24 @@ export function collectCases(extras: Map<string, PersonExtras>): CaseSummary {
       addDocuments(g.documents, documents);
     }
   }
+  for (const [key, g] of groups) {
+    g.status = g.documents.length ? 'have' : foundKeys.has(key) ? 'found' : 'missing';
+  }
   const all = [...groups.values()].sort((a, b) =>
     a.archive.localeCompare(b.archive, 'uk') || a.number.localeCompare(b.number, 'uk', { numeric: true }));
   const echelons = [...trains.values()].sort((a, b) =>
     a.year.localeCompare(b.year) || a.number.localeCompare(b.number, 'uk', { numeric: true }));
-  return { have: all.filter(g => g.documents.length), missing: all.filter(g => !g.documents.length), unknown, echelons, noEchelon, people };
+  return {
+    have: all.filter(g => g.status === 'have'),
+    found: all.filter(g => g.status === 'found'),
+    missing: all.filter(g => g.status === 'missing'),
+    unknown, echelons, noEchelon, people,
+  };
 }
 
 /**
- * Репресовані, які проходять обидва фільтри, у порядку `summary.people`. Хто записаний у двох справах, одна з яких є,
- * а другої немає, потрапляє і в «є», і в «немає».
+ * Репресовані, які проходять обидва фільтри, у порядку `summary.people`. Хто записаний у двох справах із різним
+ * статусом, потрапляє у фільтр кожної з них.
  */
 export function filterPeople(summary: CaseSummary, byCase: CaseFilter, byEchelon: EchelonFilter): string[] {
   const inCases = (list: CaseGroup[]) => new Set(list.flatMap(g => g.people));

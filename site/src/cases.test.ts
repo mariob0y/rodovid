@@ -8,26 +8,45 @@ const pdf = (id: string, name: string) => [`0 @${id}@ SOUR`, `1 TITL ${name}`, '
 
 describe('зведення справ репресованих', () => {
   const summary = collectCases(readExtras([
-    ...person('I1', ...file('Р-200, Вигаданий архів', 'S1')),
+    ...person('I1', ...file('Р-200, Вигаданий архів', 'S1'), '2 NOTE Посилання: https://example.org/files/200/'),
     ...person('I2', ...file('р-200,  Вигаданий  архів', 'S2', 'S1')),
-    ...person('I3', ...file('Р-1000, Вигаданий архів', 'S3'), ...file('Р-300, Вигаданий архів')),
+    ...person('I3',
+      ...file('Р-1000, Вигаданий архів', 'S3'),
+      ...file('Р-300, Вигаданий архів'),
+      ...file('П-500, Вигаданий архів', 'S3'), '2 NOTE Посилання: https://example.org/files/500/',
+    ),
     ...person('I4'),
+    ...person('I6', ...file('П-500, Вигаданий архів', 'S3'), ...file('П-600, Вигаданий архів'), '2 NOTE Знайдено в архіві, не оцифровано'),
     '0 @I5@ INDI', '1 NAME Інша /Вигадана/', ...file('Р-999, Вигаданий архів'), '1 SOUR @S1@',
     ...pdf('S1', 'одна'), ...pdf('S2', 'друга'), '0 @S3@ SOUR', '1 TITL Книга без скану', '0 TRLR',
   ].join('\n')));
 
-  it('спільна справа кількох родичів – одна, зі сканами всіх', () => {
+  it('спільна справа кількох родичів – одна, зі сканами й посиланнями всіх; скан сильніший за «знайдено»', () => {
     expect(summary.have).toEqual([{
       number: 'Р-200', archive: 'Вигаданий архів', people: ['I1', 'I2'],
       documents: [{ file: 'docs/одна.pdf', title: 'одна' }, { file: 'docs/друга.pdf', title: 'друга' }],
+      links: ['https://example.org/files/200/'],
+      status: 'have',
     }]);
   });
-  it('справи без скану – за номером, як число', () => {
-    expect(summary.missing.map(c => [c.number, c.people])).toEqual([['Р-300', ['I3']], ['Р-1000', ['I3']]]);
+  it('знайдені в архіві без скану – окремо, об’єднуються для родичів спільної справи', () => {
+    expect(summary.found).toEqual([
+      {
+        number: 'П-500', archive: 'Вигаданий архів', people: ['I3', 'I6'],
+        documents: [], links: ['https://example.org/files/500/'], status: 'found',
+      },
+      {
+        number: 'П-600', archive: 'Вигаданий архів', people: ['I6'],
+        documents: [], links: [], status: 'found',
+      },
+    ]);
+  });
+  it('справи без скану і без знахідки – за номером, як число', () => {
+    expect(summary.missing.map(c => [c.number, c.people, c.status])).toEqual([['Р-300', ['I3'], 'missing'], ['Р-1000', ['I3'], 'missing']]);
   });
   it('без номера справи – окремо; нерепресовані не входять', () => {
     expect(summary.unknown).toEqual(['I4']);
-    expect(summary.people).toEqual(['I1', 'I2', 'I3', 'I4']);
+    expect(summary.people).toEqual(['I1', 'I2', 'I3', 'I4', 'I6']);
   });
 });
 
@@ -38,10 +57,11 @@ describe('ешелони репресованих і фільтри', () => {
     [`0 @${id}@ SOUR`, `1 TITL Ешелонний список № ${number} (${year})`, '1 PUBL Вигаданий архів'];
   const summary = collectCases(readExtras([
     ...riding('I1', 'S1', `1 SOUR @S1@`, '2 PAGE Арк. 10, № 1 (с. 4 у PDF)', ...file('Р-1, Архів', 'S9'), ...file('Р-2, Архів')),
-    ...riding('I2', 'S2', ...file('Р-2, Архів')),
+    ...riding('I2', 'S2', ...file('Р-2, Архів'), ...file('П-3, Архів'), '2 NOTE Посилання: https://example.org/files/3/'),
     ...riding('I3', 'S1', `1 SOUR @S1@`, '2 PAGE Арк. 10, № 2 (с. 4 у PDF)'),
     ...person('I4', ...file('Р-1, Архів', 'S9')),
     ...person('I5'),
+    ...person('I6', ...file('П-4, Архів'), '2 NOTE Знайдено в каталозі'),
     ...list('S1', '900', '1950'), ...list('S2', '1000', '1949'), ...pdf('S9', 'справа'), '0 TRLR',
   ].join('\n')));
 
@@ -53,15 +73,18 @@ describe('ешелони репресованих і фільтри', () => {
         pages: { I1: 'Арк. 10, № 1 (с. 4 у PDF)', I3: 'Арк. 10, № 2 (с. 4 у PDF)' }, documents: [],
       },
     ]);
-    expect(summary.noEchelon).toEqual(['I4', 'I5']);
+    expect(summary.noEchelon).toEqual(['I4', 'I5', 'I6']);
   });
-  it('фільтр людей: за справою, за ешелоном і разом', () => {
-    expect(filterPeople(summary, 'all', 'all')).toEqual(['I1', 'I2', 'I3', 'I4', 'I5']);
+  it('фільтр людей: за справою (включно зі знайденими), за ешелоном і разом', () => {
+    expect(filterPeople(summary, 'all', 'all')).toEqual(['I1', 'I2', 'I3', 'I4', 'I5', 'I6']);
     expect(filterPeople(summary, 'have', 'all')).toEqual(['I1', 'I4']);
-    expect(filterPeople(summary, 'missing', 'all')).toEqual(['I1', 'I2']); // I1 має і ту, що є, і ту, якої немає
+    expect(filterPeople(summary, 'found', 'all')).toEqual(['I2', 'I6']);
+    expect(filterPeople(summary, 'missing', 'all')).toEqual(['I1', 'I2']); // I1 і I2 мають справи з різними статусами
     expect(filterPeople(summary, 'unknown', 'all')).toEqual(['I3', 'I5']);
     expect(filterPeople(summary, 'all', 'known')).toEqual(['I1', 'I2', 'I3']);
     expect(filterPeople(summary, 'have', 'unknown')).toEqual(['I4']);
+    expect(filterPeople(summary, 'found', 'known')).toEqual(['I2']);
+    expect(filterPeople(summary, 'found', 'unknown')).toEqual(['I6']);
     expect(filterPeople(summary, 'unknown', 'unknown')).toEqual(['I5']);
   });
 });

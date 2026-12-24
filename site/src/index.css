@@ -21,6 +21,8 @@
   --center-text: #fff;
   --more-bg: #8a5a12;
   --more-text: #fff;
+  --case-found: #2b6099;
+  --case-found-text: #fff;
   --focus: #1f5fbf;
   --line: #7f8894;
   --generation-line: #ebe7df;
@@ -57,6 +59,8 @@
   --center-text: #1b1d22;
   --more-bg: #e0ac4f;
   --more-text: #22252b;
+  --case-found: #7aa7db;
+  --case-found-text: #1b1d22;
   --focus: #79a8ff;
   --line: #8a929e;
   --generation-line: #1e2125;
@@ -367,8 +371,10 @@ h1 { font-size: 22px; margin: 0; }
 .case-head small { margin-left: 8px; color: var(--text-muted); font-size: 16px; font-weight: 500; }
 .case-archive { margin: 2px 4px 8px; color: var(--text-muted); }
 .case-card .panel-documents { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--card-stroke); }
+.case-links { margin-top: 8px; padding: 4px 4px 0; border-top: 1px solid var(--card-stroke); }
 .case-badge { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--card-stroke); color: var(--text-soft); font-weight: 600; white-space: nowrap; }
 .case-badge.case-have { background: var(--center); border-color: var(--center); color: var(--center-text); }
+.case-badge.case-found { background: var(--case-found); border-color: var(--case-found); color: var(--case-found-text); }
 .case-badge.case-missing { background: var(--more-bg); border-color: var(--more-bg); color: var(--more-text); }
 .cases-people { margin-top: 16px; border: 1px solid var(--card-stroke); border-radius: 16px; background: var(--card); }
 .cases-people li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 4px 12px; }

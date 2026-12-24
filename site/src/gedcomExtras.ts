@@ -40,6 +40,13 @@ export interface CaseFile {
   ref: string;
   /** Скани PDF: документи джерел, на які посилається цей запис (`2 SOUR` під FACT). Порожньо – справи ще немає. */
   documents: DocumentInfo[];
+  /**
+   * Справу знайдено в архіві (каталозі), але скану ще немає:
+   * є посилання (`2 NOTE`/`2 WWW`) або позначка в примітці (`2 NOTE Знайдено…` / `Не оцифровано` / `Потрібен скан` / `Є в архіві`).
+   */
+  found: boolean;
+  /** Посилання на картку справи в електронному каталозі архіву (з `2 NOTE` чи `2 WWW` під FACT). */
+  links: string[];
 }
 
 /** Ешелон, яким вивезли репресовану людину: з ешелонного списку, на який посилається запис «Репресовано». */
@@ -69,11 +76,12 @@ export interface Fact {
 /**
  * Репресовані: два звичайні записи FACT зі своєю назвою в TYPE, щоб їх розуміли й інші програми (Gramps):
  * `1 FACT Так` → `2 TYPE Репресовано` і `1 FACT П-100, Вигаданий архів` → `2 TYPE Архівна справа` (їх може бути кілька;
- * `2 SOUR` на джерело зі сканом PDF – справа в нас є).
+ * `2 SOUR` на джерело зі сканом PDF – справа в нас є; `2 NOTE` із посиланням чи «Знайдено…» / `2 WWW` – знайдено в архіві).
  * Ешелон – `2 SOUR` під «Репресовано» на джерело, чия назва починається з «Ешелонний список № 12345 (1950)».
  */
 const REPRESSED = /^(репресован|repressed)/i;
 const CASE_FILE = /^(архівна справа|archival file)$/i;
+const CASE_FOUND = /^(?:статус\s*:\s*)?(знайдено|є в архіві|не оцифровано|потрібен скан|found|in archive|needs? scan)(?![а-яіїєґa-z])/i;
 const ECHELON = /^(?:ешелон\S*(?:\s+список)?|echelon(?:\s+list)?)\s*(?:№|no\.?|#)?\s*(\d+)/i;
 const NO = /^(ні|no|n|false|0)$/i;
 const FACT_TAGS = new Set(['OCCU', 'RESI', 'EDUC', 'RELI', 'TITL', 'NATI', 'PROP', 'FACT', 'EVEN']);
@@ -127,14 +135,25 @@ export function readExtras(text: string): Map<string, PersonExtras> {
   let name: string | undefined; // NAME рівня 1, під яким ми зараз
   let event: 'BIRT' | 'DEAT' | undefined; // перша подія такого типу, під якою ми зараз
   const factSources = new Map<Fact, string[]>(); // джерела (`2 SOUR`) під записами
+  const factNotes = new Map<Fact, string[]>(); // примітки (`2 NOTE`) під записами
+  const factLinks = new Map<Fact, string[]>(); // посилання (`2 NOTE`/`2 WWW`) під записами
   let fact: Fact | undefined; // запис рівня 1 (професія, проживання…), під яким ми зараз
+  let factNote: { list: string[]; at: number } | undefined; // `2 NOTE` під поточним FACT
+  let inFactLink = false; // `2 NOTE` чи `2 WWW` під поточним FACT (для `3 CONT`/`3 CONC`)
+  const addFactLinks = (f: Fact, text: string) => {
+    const found = text.match(URL_RE);
+    if (!found) return;
+    const list = factLinks.get(f) ?? [];
+    for (const url of found) if (!list.includes(url)) list.push(url);
+    factLinks.set(f, list);
+  };
 
   for (const raw of text.split(/\r\n|\r|\n/)) {
     const m = LINE.exec(raw);
     if (!m) continue;
     const level = Number(m[1]), xref = m[2], tag = m[3].toUpperCase(), value = (m[4] ?? '').trim();
     if (level === 0) {
-      indi = undefined; source = undefined; citing = undefined; name = undefined; famc = undefined; fact = undefined; media = undefined;
+      indi = undefined; source = undefined; citing = undefined; name = undefined; famc = undefined; fact = undefined; factNote = undefined; inFactLink = false; media = undefined;
       if (tag === 'INDI' && xref) people.set(xref.slice(1, -1), (indi = { married: [], sourceIds: [], sourcePages: new Map(), pedigree: {}, dates: {}, died: false, facts: [] }));
       if (tag === 'SOUR' && xref) source = xref;
       if (tag === 'OBJE' && xref) { mediaRecords.set(xref, (media = {})); mediaLevel = 0; }
@@ -176,18 +195,34 @@ export function readExtras(text: string): Map<string, PersonExtras> {
       event = (tag === 'BIRT' || tag === 'DEAT') && !(tag in indi.dates) ? tag : undefined;
       if (event) indi.dates[event] = '';
       fact = FACT_TAGS.has(tag) ? { tag, value } : undefined;
+      factNote = undefined;
+      inFactLink = false;
       if (fact) indi.facts.push(fact);
     }
     if (fact && level === 2) {
+      factNote = undefined;
+      inFactLink = tag === 'NOTE' || tag === 'WWW';
       if (tag === 'TYPE') fact.type = value;
       if (tag === 'DATE') fact.date = value;
       if (tag === 'PLAC') fact.place = value;
       if (tag === 'SOUR' && /^@[^@]+@$/.test(value)) factSources.set(fact, [...(factSources.get(fact) ?? []), value]);
+      if (tag === 'NOTE') {
+        const list = factNotes.get(fact) ?? [];
+        list.push(value);
+        factNotes.set(fact, list);
+        factNote = { list, at: list.length - 1 };
+        addFactLinks(fact, value);
+      }
+      if (tag === 'WWW') addFactLinks(fact, value);
       // Адреса – лише коли місця не вказано: ADDR чи її місто.
       if ((tag === 'ADDR' || tag === 'CITY') && !fact.place && value) fact.place = value;
       if ((tag === 'CONT' || tag === 'CONC') && value) fact.value += (tag === 'CONT' ? ' ' : '') + value;
     }
-    if (fact && level === 3 && tag === 'CITY' && !fact.place) fact.place = value;
+    if (fact && level === 3) {
+      if (tag === 'CITY' && !fact.place) fact.place = value;
+      if (factNote && (tag === 'CONT' || tag === 'CONC')) factNote.list[factNote.at] += (tag === 'CONT' ? '\n' : '') + value;
+      if (inFactLink && (tag === 'CONT' || tag === 'CONC')) addFactLinks(fact, value);
+    }
     if (event && level === 2 && tag === 'DATE' && !indi.dates[event]) indi.dates[event] = value;
     if (famc && level === 2 && tag === 'PEDI' && value.toLowerCase() !== 'birth') indi.pedigree[famc] = value.toLowerCase();
     if (name !== undefined && level === 2 && tag === 'TYPE' && value.toLowerCase() === 'married') indi.married.push(surname(name));
@@ -213,8 +248,16 @@ export function readExtras(text: string): Map<string, PersonExtras> {
     const marks = p.facts.filter(f => REPRESSED.test(f.type ?? '') && !NO.test(f.value));
     if (!marks.length) return undefined;
     return {
-      cases: p.facts.filter(f => CASE_FILE.test(f.type ?? '') && f.value)
-        .map(f => ({ ref: f.value, documents: [...new Set(factSources.get(f))].flatMap(documentsOf) })),
+      cases: p.facts.filter(f => CASE_FILE.test(f.type ?? '') && f.value).map(f => {
+        const caseLinks = factLinks.get(f) ?? [];
+        const notes = factNotes.get(f) ?? [];
+        return {
+          ref: f.value,
+          documents: [...new Set(factSources.get(f))].flatMap(documentsOf),
+          found: caseLinks.length > 0 || notes.some(n => CASE_FOUND.test(n.trim())),
+          links: caseLinks,
+        };
+      }),
       echelons: [...new Set(marks.flatMap(f => factSources.get(f) ?? []))].flatMap(s => {
         const title = titles.get(s) ?? '', number = ECHELON.exec(title)?.[1];
         const page = pageOf(p, s);
@@ -271,11 +314,19 @@ export function readNotes(text: string): Map<string, string[]> {
   let current: { list: string[]; at: number; level: number } | undefined; // примітка, яку зараз продовжуємо
   let sharedId: string | undefined;
   let parent = ''; // тег рівня 1, під яким ми зараз
+  let factType = '';
+  let pending: string[] | undefined; // примітки під FACT: відкидаємо для службових записів (архівна справа, метрика)
+  const flushFact = () => {
+    if (pending && owner && !CASE_FILE.test(factType) && !isMetricType(factType)) owner.push(...pending);
+    pending = undefined;
+    factType = '';
+  };
   for (const raw of text.split(/\r\n|\r|\n/)) {
     const m = LINE.exec(raw);
     if (!m) continue;
     const level = Number(m[1]), xref = m[2], tag = m[3].toUpperCase(), value = m[4] ?? '';
     if (level === 0) {
+      flushFact();
       owner = undefined; current = undefined; sharedId = undefined;
       if ((tag === 'INDI' || tag === 'FAM') && xref) refs.set(xref.slice(1, -1), (owner = []));
       if (tag === 'NOTE' && xref) { sharedId = xref; shared.set(xref, value); }
@@ -291,13 +342,20 @@ export function readNotes(text: string): Map<string, string[]> {
       continue;
     }
     current = undefined;
-    if (level === 1) parent = tag;
+    if (level === 1) {
+      flushFact();
+      parent = tag;
+      if (tag === 'FACT') pending = [];
+    }
+    if (level === 2 && parent === 'FACT' && tag === 'TYPE') factType = value.trim();
     // Примітки до джерела й фото – про запис у джерелі, не про людину.
     if (tag === 'NOTE' && (level === 1 || (level === 2 && parent !== 'SOUR' && parent !== 'OBJE'))) {
-      owner.push(value);
-      current = { list: owner, at: owner.length - 1, level };
+      const target = level === 2 && pending ? pending : owner;
+      target.push(value);
+      current = { list: target, at: target.length - 1, level };
     }
   }
+  flushFact();
   const result = new Map<string, string[]>();
   for (const [id, list] of refs) {
     const notes = list.map(n => (/^@[^@]+@$/.test(n.trim()) ? shared.get(n.trim()) ?? '' : n)).filter(n => n.trim());

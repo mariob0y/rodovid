@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { gedcomToModel } from 'topola/gedcom';
 import {
-  CASE_FILTERS, collectCases, ECHELON_FILTERS, filterPeople, type CaseFilter, type CaseGroup, type CaseSummary, type EchelonFilter, type EchelonGroup,
+  CASE_FILTERS, collectCases, ECHELON_FILTERS, filterPeople, type CaseFilter, type CaseGroup, type CaseStatus, type CaseSummary, type EchelonFilter, type EchelonGroup,
 } from './cases';
 import { DocumentViewer } from './DocumentViewer';
-import { documentFileName, documentUrl, pdfPageOf } from './documents';
+import { documentFileName, documentUrl, hostOf, pdfPageOf } from './documents';
 import type { DocumentInfo, PersonExtras } from './gedcomExtras';
 import { useText } from './i18n';
 import { Relative } from './PersonPanel';
@@ -12,7 +12,7 @@ import { Relative } from './PersonPanel';
 type Model = ReturnType<typeof gedcomToModel>;
 
 /**
- * «Справи репресованих»: які архівні справи вже є, а яких бракує, хто в них записаний і хто яким ешелоном їхав.
+ * «Справи репресованих»: які архівні справи вже є, які знайдено в архіві, а яких бракує, хто в них записаний і хто яким ешелоном їхав.
  * Пункт меню бачить лише адмін.
  */
 export function CasesPage({ model, extras, online, onPick, onClose }: {
@@ -41,13 +41,14 @@ export function CasesPage({ model, extras, online, onPick, onClose }: {
     const byName = (ids: string[]) => [...ids].sort((a, b) => name(a).localeCompare(name(b), 'uk'));
     const sorted = <G extends { people: string[] }>(list: G[]) => list.map(g => ({ ...g, people: byName(g.people) }));
     return {
-      have: sorted(s.have), missing: sorted(s.missing), unknown: byName(s.unknown),
+      have: sorted(s.have), found: sorted(s.found), missing: sorted(s.missing), unknown: byName(s.unknown),
       echelons: sorted(s.echelons), noEchelon: byName(s.noEchelon), people: byName(s.people),
     };
   }, [extras, people]);
-  const { have, missing, unknown, echelons, noEchelon } = summary;
+  const { have, found, missing, unknown, echelons, noEchelon } = summary;
+  const totalCases = have.length + found.length + missing.length;
   const shownPeople = filterPeople(summary, byCase, byEchelon);
-  const casesOf = (id: string) => [...missing, ...have].filter(g => g.people.includes(id));
+  const casesOf = (id: string) => [...found, ...missing, ...have].filter(g => g.people.includes(id));
 
   const close = () => { dialog.current?.close(); onClose(); };
   const person = (id: string, extra?: string) => {
@@ -56,9 +57,11 @@ export function CasesPage({ model, extras, online, onPick, onClose }: {
     const note = [married.length ? t.marriedNote(married.join(', ')) : '', extra].filter(Boolean).join(' · ');
     return <Relative key={id} person={p} note={note} onSelect={i => { close(); onPick(i); }} />;
   };
-  const badge = (g: CaseGroup | EchelonGroup) => (
-    <span className={`case-badge ${g.documents.length ? 'case-have' : 'case-missing'}`}>{g.documents.length ? t.caseHave : t.caseMissing}</span>
-  );
+  const badgeText: Record<CaseStatus, string> = { have: t.caseHave, found: t.caseFound, missing: t.caseMissing };
+  const badge = (g: CaseGroup | EchelonGroup) => {
+    const status: CaseStatus = 'status' in g ? g.status : g.documents.length ? 'have' : 'missing';
+    return <span className={`case-badge case-${status}`}>{badgeText[status]}</span>;
+  };
   const openPageButton = (g: EchelonGroup, page: string | undefined, label?: string) => {
     const no = pdfPageOf(page);
     const pdf = g.documents[0] && documentUrl(g.documents[0].file) ? g.documents[0] : undefined;
@@ -83,6 +86,16 @@ export function CasesPage({ model, extras, online, onPick, onClose }: {
           {openPageButton(g, g.pages[id])}
         </div>
       )) : g.people.map(id => person(id))}
+      {'links' in g && g.links.length > 0 && (
+        <div className="case-links">
+          {g.links.map(url => (
+            // Посилання відкривається лише з натиску людини, у новій вкладці; сайт сам нічого не завантажує.
+            <a key={url} className="source-link" href={url} target="_blank" rel="noopener noreferrer">
+              {t.openArchive} <span className="source-host">{hostOf(url)}</span>
+            </a>
+          ))}
+        </div>
+      )}
       {g.documents.length > 0 && (
         <ul className="panel-documents">
           {g.documents.map(d => documentUrl(d.file) && (
@@ -120,7 +133,7 @@ export function CasesPage({ model, extras, online, onPick, onClose }: {
       ))}
     </div>
   );
-  const caseCounts = { all: have.length + missing.length, have: have.length, missing: missing.length, unknown: unknown.length };
+  const caseCounts = { all: totalCases, have: have.length, found: found.length, missing: missing.length, unknown: unknown.length };
   const echelonCounts = { all: summary.people.length, known: summary.people.length - noEchelon.length, unknown: noEchelon.length };
 
   return (
@@ -134,7 +147,7 @@ export function CasesPage({ model, extras, online, onPick, onClose }: {
         </div>
         <div className="cases-body">
           <dl className="cases-stats">
-            {([[t.repressedCount, summary.people.length], [t.caseCount, have.length + missing.length], [t.echelonCount, echelons.length]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+            {([[t.repressedCount, summary.people.length], [t.caseCount, totalCases], [t.echelonCount, echelons.length]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
           </dl>
           <div className="cases-views" role="group" aria-label={t.cases}>
             {(['cases', 'echelons', 'people'] as const).map(v => (
@@ -149,9 +162,10 @@ export function CasesPage({ model, extras, online, onPick, onClose }: {
           </div>
           {!online && <p className="panel-empty">{t.documentsOffline}</p>}
           {view === 'cases' ? (
-            (byCase === 'have' && !have.length) || (byCase === 'missing' && !missing.length) || (byCase === 'unknown' && !unknown.length) || (!have.length && !missing.length && !unknown.length)
+            (byCase === 'have' && !have.length) || (byCase === 'found' && !found.length) || (byCase === 'missing' && !missing.length) || (byCase === 'unknown' && !unknown.length) || (!totalCases && !unknown.length)
               ? <p className="panel-empty">{t.casesNothing}</p>
               : <>
+                {(byCase === 'all' || byCase === 'found') && group(t.casesFound, found)}
                 {(byCase === 'all' || byCase === 'missing') && group(t.casesMissing, missing)}
                 {(byCase === 'all' || byCase === 'have') && group(t.casesHave, have)}
                 {(byCase === 'all' || byCase === 'unknown') && without(t.casesUnknown, unknown)}

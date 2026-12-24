@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { readExtras } from './gedcomExtras';
+import { readExtras, readNotes } from './gedcomExtras';
 
 describe('readExtras', () => {
   it('читає прізвище після шлюбу й назву джерела з демонстраційної родини', () => {
@@ -13,7 +13,8 @@ describe('readExtras', () => {
   it('репресовані: позначка й архівні справи з FACT + TYPE', () => {
     const ged = [
       '0 @I1@ INDI', '1 NAME Іван /Вигаданий/', '1 FACT Так', '2 TYPE Репресовано', '2 SOUR @S1@',
-      '1 FACT П-100, Вигаданий архів', '2 TYPE Архівна справа', '1 FACT Р-200, Другий ар', '2 CONC хів', '2 TYPE Архівна справа',
+      '1 FACT П-100, Вигаданий архів', '2 TYPE Архівна справа',
+      '1 FACT Р-200, Другий ар', '2 CONC хів', '2 TYPE Архівна справа',
       '0 @I2@ INDI', '1 NAME Ганна /Вигадана/', '1 FACT Так', '2 TYPE Репресовано',
       '0 @I3@ INDI', '1 NAME Петро /Вигаданий/', '1 FACT Ні', '2 TYPE Репресовано',
       '0 @I4@ INDI', '1 NAME Олена /Вигадана/', '1 FACT П-300', '2 TYPE Архівна справа',
@@ -21,12 +22,35 @@ describe('readExtras', () => {
     ].join('\n');
     const extras = readExtras(ged);
     expect(extras.get('I1')?.repression).toEqual({
-      cases: [{ ref: 'П-100, Вигаданий архів', documents: [] }, { ref: 'Р-200, Другий архів', documents: [] }],
+      cases: [
+        { ref: 'П-100, Вигаданий архів', documents: [], found: false, links: [] },
+        { ref: 'Р-200, Другий архів', documents: [], found: false, links: [] },
+      ],
       echelons: [],
     });
     expect(extras.get('I2')?.repression).toEqual({ cases: [], echelons: [] });
     expect(extras.get('I3')?.repression).toBeUndefined();
     expect(extras.get('I4')?.repression).toBeUndefined();
+  });
+  it('справа знайдена в архіві: посилання в NOTE/WWW або позначка, а службові примітки не потрапляють у readNotes', () => {
+    const ged = [
+      '0 @I1@ INDI', '1 NAME Іван /Вигаданий/', '1 NOTE Звичайна примітка.',
+      '1 FACT Так', '2 TYPE Репресовано',
+      '1 FACT П-101, Вигаданий архів', '2 TYPE Архівна справа',
+      '2 NOTE Посилання: https://example.org/files/101/', '3 CONT Ще: https://example.org/files/101/copy.',
+      '1 FACT П-102, Вигаданий архів', '2 TYPE Архівна справа', '2 WWW https://example.org/files/102/',
+      '1 FACT П-103, Вигаданий архів', '2 TYPE Архівна справа', '2 NOTE Знайдено в архіві, не оцифровано.',
+      '1 FACT П-104, Вигаданий архів', '2 TYPE Архівна справа', '2 NOTE За книгою справу знищено.',
+      '1 FACT Жив у селі', '2 TYPE Переїзд', '2 NOTE Примітка до звичайного факту.',
+      '0 TRLR',
+    ].join('\n');
+    expect(readExtras(ged).get('I1')?.repression?.cases).toEqual([
+      { ref: 'П-101, Вигаданий архів', documents: [], found: true, links: ['https://example.org/files/101/', 'https://example.org/files/101/copy'] },
+      { ref: 'П-102, Вигаданий архів', documents: [], found: true, links: ['https://example.org/files/102/'] },
+      { ref: 'П-103, Вигаданий архів', documents: [], found: true, links: [] },
+      { ref: 'П-104, Вигаданий архів', documents: [], found: false, links: [] },
+    ]);
+    expect(readNotes(ged).get('I1')).toEqual(['Звичайна примітка.', 'Примітка до звичайного факту.']);
   });
   it('ешелон – лише з ешелонного списку під «Репресовано», і зі сторінкою з PAGE', () => {
     const ged = [
