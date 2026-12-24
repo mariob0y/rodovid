@@ -6,13 +6,14 @@
 //   npm run user -- add "Андрій" --admin    (змінює фото й дати)
 //   npm run user -- password "Оля"          (новий пароль; старі входи Олі закриваються)
 //   npm run user -- role "Оля" admin
+//   npm run user -- focus "Оля" I7       (хто в неї в центрі дерева; без ID – як у всіх)
 //   npm run user -- remove "Оля"
 //
 // RODOVID_DATA=<папка> – інша папка з даними (як і для npm run dev).
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  findUser, hashPassword, isRole, nameKey, nameProblem, passwordProblem, readUsers, ROLES, writeUsers, type Role,
+  findUser, hashPassword, isPersonId, isRole, nameKey, nameProblem, passwordProblem, readUsers, ROLES, writeUsers, type Role,
 } from '../src/server/auth.ts'
 
 const dataDir = process.env.RODOVID_DATA
@@ -32,7 +33,7 @@ try {
   switch (command) {
     case 'list': {
       if (!users.length) console.log('Акаунтів ще немає. Додайте адміна: npm run user -- add "Ім\'я" --admin')
-      for (const u of users) console.log(`${u.name} – ${ROLE_TEXT[u.role]}`)
+      for (const u of users) console.log(`${u.name} – ${ROLE_TEXT[u.role]}${u.focus ? `, у центрі ${u.focus}` : ''}`)
       break
     }
     case 'add': {
@@ -66,6 +67,16 @@ try {
       console.log(`${user.name} тепер ${ROLE_TEXT[user.role]}.`)
       break
     }
+    case 'focus': {
+      const user = existing(users, name)
+      const id = rest[0]
+      if (id !== undefined && !isPersonId(id)) fail('Вкажіть ID людини, наприклад I7.')
+      if (id) user.focus = id
+      else delete user.focus
+      await writeUsers(file, users)
+      console.log(id ? `${user.name}: у центрі дерева ${id}.` : `${user.name}: у центрі та сама людина, що й у всіх.`)
+      break
+    }
     case 'remove': {
       const user = existing(users, name)
       if (user.role === 'admin' && users.filter(u => u.role === 'admin').length === 1) fail('Це останній адмін: спершу додайте іншого.')
@@ -82,6 +93,7 @@ try {
         '  npm run user -- add "Ім\'я" --admin    змінює фото й дати',
         '  npm run user -- password "Ім\'я"',
         '  npm run user -- role "Ім\'я" admin|user|full',
+        '  npm run user -- focus "Ім\'я" I7       хто в центрі дерева (без ID – як у всіх)',
         '  npm run user -- remove "Ім\'я"',
       ].join('\n'))
       if (command) process.exitCode = 1

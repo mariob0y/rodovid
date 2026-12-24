@@ -25,7 +25,7 @@ async function dataDir() {
   await writeUsers(join(dir, 'users.json'), [
     { name: 'admin', role: 'admin', hash: await hashPassword('admin-test-pass') },
     { name: 'user', role: 'user', hash: await hashPassword('user-test-pass') },
-    { name: 'full', role: 'full', hash: await hashPassword('full-test-pass') },
+    { name: 'full', role: 'full', hash: await hashPassword('full-test-pass'), focus: 'I3' },
   ])
   return dir
 }
@@ -69,6 +69,13 @@ function accessSuite(title: string, start: () => Promise<Running>) {
         ...init, method,
         headers: { ...(who ? { Cookie: cookies[who] } : {}), ...(init.headers as Record<string, string>) },
       })
+
+    it('tells the page who is in the centre for this account, and never the password hash', async () => {
+      const me = async (who: 'user' | 'full') => (await (await call('GET', '/auth/me', who)).json()).account
+      expect(await me('full')).toEqual({ name: 'full', role: 'full', focus: 'I3' })
+      expect(await me('user')).toEqual({ name: 'user', role: 'user' })
+      expect((await (await login(run.base, 'full', 'full-test-pass')).json()).account).toEqual(await me('full'))
+    })
 
     it('shows the family only after signing in', async () => {
       expect((await call('GET', '/family.ged')).status).toBe(401)

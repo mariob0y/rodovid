@@ -3,7 +3,8 @@ import { offlineSince, servedOffline } from './offline/register';
 
 /** full – як user, але бачить і закриту лінію (privacy.ts); що кому віддати, вирішує сервер. */
 export type Role = 'admin' | 'user' | 'full';
-export type Account = { name: string; role: Role };
+/** focus – хто в цього акаунта в центрі після відкриття (`npm run user -- focus`). */
+export type Account = { name: string; role: Role; focus?: string };
 
 export type AuthState =
   /** Сервера входу немає: зібраний сайт чи файл без сервера. Як і раніше – демо й свій файл. */

@@ -68,6 +68,7 @@ node scripts/user.ts add "Леся" --full
 node scripts/user.ts list
 node scripts/user.ts password "Оля"     # новий пароль, старі входи закриваються
 node scripts/user.ts role "Оля" admin
+node scripts/user.ts focus "Леся" I7    # хто в неї в центрі дерева; без ID – як у всіх
 node scripts/user.ts remove "Оля"
 ```
 

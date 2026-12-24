@@ -25,7 +25,7 @@ import {
 import { mediaOf, publicGedcom } from '../privacy.ts'
 import { jpegSize, MAX_PHOTO_BYTES, PERSON_ID, PHOTO_SIZE, photoFileName, setPhoto, timeStamp } from '../photoEdit.ts'
 import {
-  clearCookie, findUser, hashPassword, nameKey, readCookie, readUsers, seesPrivateLines, sessionCookie, Sessions, Throttle, verifyPassword, writeAccess,
+  accountOf, clearCookie, findUser, hashPassword, nameKey, readCookie, readUsers, seesPrivateLines, sessionCookie, Sessions, Throttle, verifyPassword, writeAccess,
   type Account,
 } from './auth.ts'
 
@@ -234,7 +234,7 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
     for (const [t, k] of limits) t.reset(k)
     await sessionsLoaded
     res.setHeader('Set-Cookie', sessionCookie(await sessions.create(user), secure(req)))
-    sendJson(res, 200, { account: { name: user.name, role: user.role } })
+    sendJson(res, 200, { account: accountOf(user) })
   }
   /** Чи запит із нашої сторінки: чужий сайт не може надіслати такий запит без дозволу браузера. */
   const ownPage = (req: IncomingMessage, kind: string) => {

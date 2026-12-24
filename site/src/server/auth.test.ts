@@ -55,6 +55,12 @@ describe('users', () => {
     expect(() => parseUsers('{}')).toThrow()
   })
 
+  it('keeps the centre person and ignores a bad one instead of locking everybody out', () => {
+    const olia: User = { ...users[1], focus: 'I7' }
+    expect(parseUsers(serializeUsers([olia]))).toEqual([olia])
+    expect(parseUsers('{"users":[{"name":"Оля","role":"user","hash":"scrypt$b","focus":"<b>"}]}')).toEqual([users[1]])
+  })
+
   it('checks login names', () => {
     expect(nameProblem('Марія-Олена')).toBeUndefined()
     expect(nameProblem("Мар'яна")).toBeUndefined()
@@ -77,6 +83,7 @@ describe('Sessions', () => {
     const s = new Sessions()
     const token = await s.create(olia)
     expect(s.account(token, [olia])).toEqual({ name: 'Оля', role: 'user' })
+    expect(s.account(token, [{ ...olia, focus: 'I7' }])).toEqual({ name: 'Оля', role: 'user', focus: 'I7' })
     expect(s.account('інший', [olia])).toBeNull()
     expect(s.account(undefined, [olia])).toBeNull()
     await s.remove(token)

@@ -157,7 +157,8 @@ export default function App() {
     await reload();
   };
 
-  const open = (text: string, name: string, focus?: string, media?: Map<string, Uint8Array>) => {
+  /** focus – кого поставити в центр; перший із тих, хто є у файлі. */
+  const open = (text: string, name: string, focus: (string | undefined)[], media?: Map<string, Uint8Array>) => {
     const m = gedcomToModel(text);
     if (!m.indis.length) return setError('noPeople');
     setFromServer(false);
@@ -169,7 +170,7 @@ export default function App() {
     setExtras(readExtras(text));
     setSelectedId(null);
     closeKin();
-    const start = focus && m.indis.some(i => i.id === focus) ? focus : m.indis[0].id;
+    const start = focus.find(id => m.indis.some(i => i.id === id)) ?? m.indis[0].id;
     setHomeId(start);
     setFocusId(start);
   };
@@ -187,9 +188,9 @@ export default function App() {
     try {
       if (/\.zip$/i.test(f.name)) {
         const p = unpackGedcom(new Uint8Array(await f.arrayBuffer()));
-        open(p.ged, p.name, DEFAULT_FOCUS, p.media);
+        open(p.ged, p.name, [DEFAULT_FOCUS], p.media);
       } else {
-        open(await f.text(), f.name, DEFAULT_FOCUS);
+        open(await f.text(), f.name, [DEFAULT_FOCUS]);
       }
       setEditable(false);
     } catch (e) {
@@ -213,14 +214,14 @@ export default function App() {
     downloadFile(packGedcom(source.text, source.name, media) as BlobPart, zipName(source.name), 'application/zip');
     setNotice(missing ? t.photosMissing(missing) : '');
   };
-  const demo = () => fetch('/family-demo.ged').then(r => r.text()).then(t => open(t, 'family-demo.ged', 'I7'))
+  const demo = () => fetch('/family-demo.ged').then(r => r.text()).then(t => open(t, 'family-demo.ged', ['I7']))
     .catch(() => setError('demoFailed'));
   /** Справжня родина з data/family.ged (див. vite.config.ts) – після входу. Змінювати її може лише адмін. */
   const loadFamily = (account: Account) => {
     setAuth({ kind: 'signedIn', account });
     fetch('/family.ged').then(async r => (r.ok ? { r, text: await r.text() } : Promise.reject(r.status)))
       .then(({ r, text }) => {
-        open(text, 'family.ged', DEFAULT_FOCUS);
+        open(text, 'family.ged', [account.focus, DEFAULT_FOCUS]);
         setFromServer(true);
         savedFor(r, text);
         setEditable(account.role === 'admin' && !offlineSince(r));

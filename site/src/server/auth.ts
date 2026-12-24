@@ -17,9 +17,12 @@ export type Role = typeof ROLES[number]
 export const isRole = (v: unknown): v is Role => ROLES.includes(v as Role)
 /** Хто бачить закриті лінії (privacy.ts). Нова роль їх не бачить, поки її не додано сюди. */
 export const seesPrivateLines = (role: Role) => role === 'admin' || role === 'full'
-export type User = { name: string; role: Role; hash: string }
+/** focus – ID людини, яка в цього акаунта в центрі дерева після відкриття; немає – як у всіх. */
+export type User = { name: string; role: Role; hash: string; focus?: string }
 /** Хто увійшов: це бачить сторінка. */
-export type Account = { name: string; role: Role }
+export type Account = { name: string; role: Role; focus?: string }
+export const accountOf = ({ name, role, focus }: User): Account => ({ name, role, ...(focus && { focus }) })
+export const isPersonId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v)
 
 // ── Паролі ──
 
@@ -73,11 +76,12 @@ export function parseUsers(json: string): User[] {
   const data = JSON.parse(json) as { users?: unknown }
   if (!Array.isArray(data.users)) throw new Error('У users.json немає списку users.')
   return data.users.map((u, i) => {
-    const { name, role, hash } = (u ?? {}) as Record<string, unknown>
+    const { name, role, hash, focus } = (u ?? {}) as Record<string, unknown>
     if (typeof name !== 'string' || nameProblem(name)) throw new Error(`users.json, запис ${i + 1}: погане ім'я.`)
     if (!isRole(role)) throw new Error(`users.json, ${name}: роль має бути admin, user або full.`)
     if (typeof hash !== 'string' || !hash.startsWith('scrypt$')) throw new Error(`users.json, ${name}: немає гешу пароля.`)
-    return { name: name.normalize('NFC').trim(), role, hash }
+    // Погана focus – не привід нікого не пускати: просто відкриємо як у всіх.
+    return { name: name.normalize('NFC').trim(), role, hash, ...(isPersonId(focus) && { focus }) }
   })
 }
 
@@ -151,7 +155,7 @@ export class Sessions {
     if (!s) return null
     const user = findUser(users, s.name)
     if (s.expires <= this.now() || !user || passwordStamp(user) !== s.stamp) return null
-    return { name: user.name, role: user.role }
+    return accountOf(user)
   }
 
   private save() {

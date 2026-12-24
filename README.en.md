@@ -68,6 +68,7 @@ node scripts/user.ts add "Lesia" --full
 node scripts/user.ts list
 node scripts/user.ts password "Olia"    # new password, old sign-ins are closed
 node scripts/user.ts role "Olia" admin
+node scripts/user.ts focus "Lesia" I7    # who is in the centre of the tree for this account; no ID = same as everyone
 node scripts/user.ts remove "Olia"
 ```
 
