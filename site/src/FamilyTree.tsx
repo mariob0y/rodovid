@@ -5,6 +5,7 @@ import { zoom as d3zoom, zoomIdentity, zoomTransform, type ZoomBehavior } from '
 import type { gedcomToModel } from 'topola/gedcom';
 import { lifespan } from './dates';
 import { useLang, useText } from './i18n';
+import { keepInView } from './panLimit';
 import { photoUrl } from './photo';
 import { sexClass } from './personText';
 import { describeHidden, hiddenCount, hiddenRelatives } from './relatives';
@@ -193,12 +194,21 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
     const z = d3zoom<SVGSVGElement, unknown>()
       .scaleExtent([MIN_ZOOM, 3])
       .clickDistance(6)
+      .constrain((t, [[x0, y0], [x1, y1]]) => keepInView(t, x1 - x0, y1 - y0, boundsRef.current))
       .on('zoom', e => viewRef.current?.setAttribute('transform', e.transform.toString()));
     const svg = select(svgRef.current!);
     svg.call(z).on('dblclick.zoom', null);
     zoomRef.current = z;
     return () => { svg.on('.zoom', null); };
   }, []);
+
+  // Схема стала меншою (наприклад, вимкнули «Уся кровна рідня»), а екран лишився за її краєм: повертаємо.
+  // Стоїть перед іншими ефектами камери: якщо котрийсь із них теж рухає екран, він головніший.
+  useEffect(() => {
+    const { w, h } = size(), t = zoomTransform(svgRef.current!);
+    const back = keepInView(t, w, h, boundsRef.current);
+    if (back !== t) go(back);
+  }, [layout, origin]);
 
   // Новий файл: показати все дерево, якщо воно читабельне, інакше людину в центрі.
   useEffect(() => {
