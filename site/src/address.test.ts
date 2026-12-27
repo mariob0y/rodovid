@@ -8,6 +8,7 @@ describe('placeAt', () => {
     expect(placeAt('/person/I0007')).toEqual({ kind: 'person', id: 'I0007' });
     expect(placeAt('/person/I7/')).toEqual({ kind: 'person', id: 'I7' });
     expect(placeAt('/cases')).toEqual({ kind: 'cases' });
+    expect(placeAt('/users')).toEqual({ kind: 'users' });
   });
   it('anything else is the tree', () => {
     for (const p of ['/', '', '/person', '/person/', '/person/I1/x', '/person/%E0%A4%A', '/casesx', '/index.html'])

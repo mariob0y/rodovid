@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { gedcomToModel } from 'topola/gedcom';
-import { CASES, KIN, personPath, placeAt, TREE } from './address';
+import { CASES, KIN, personPath, placeAt, TREE, USERS } from './address';
 import { AppMenu } from './AppMenu';
 import { caseBranches } from './cases';
 import { CasesPage } from './CasesPage';
@@ -32,6 +32,7 @@ import {
 } from './offline/register';
 import { useTheme } from './theme';
 import { useAddress } from './useAddress';
+import { UsersPage } from './UsersPage';
 
 type Model = ReturnType<typeof gedcomToModel>;
 
@@ -129,8 +130,11 @@ export default function App() {
     () => new Set(serverFamily ? [...(extras ?? [])].filter(([, e]) => e.documents.length).map(([id]) => id) : []),
     [extras, serverFamily],
   );
-  /** Відкрито «Справи репресованих» (лише родовід із сервера; хто яку гілку бачить – `caseBranches`). */
-  const [casesOpen, setCasesOpen] = useState(false);
+  /**
+   * Відкрита сторінка поверх дерева: «Справи репресованих» (хто яку гілку бачить – `caseBranches`)
+   * чи «Користувачі та входи» (лише адмін). Обидві – лише для родоводу із сервера.
+   */
+  const [page, setPage] = useState<'cases' | 'users' | null>(null);
   const casesRole = serverFamily && auth.kind === 'signedIn' ? auth.account.role : undefined;
   const branches = useMemo(
     () => (casesRole === 'admin' || casesRole === 'full' ? caseBranches(view.extras, closedPeople(source?.text ?? ''), casesRole) : []),
@@ -138,18 +142,20 @@ export default function App() {
   );
   /**
    * Адреса того, що відкрито (address.ts). Свій файл і демо адрес не мають: в іншої людини такого файлу немає.
-   * Без доступу до справ (branches порожній) адреса /cases просто відкриває дерево.
+   * Без доступу до сторінки її адреса просто відкриває дерево.
    */
-  const casesShown = casesOpen && branches.length > 0;
+  const casesShown = page === 'cases' && branches.length > 0;
+  const usersShown = page === 'users' && casesRole === 'admin';
   useAddress(
-    !model ? null : !serverFamily ? TREE : casesShown ? CASES : kin ? KIN : selectedId ? personPath(selectedId) : TREE,
+    !model ? null : !serverFamily ? TREE : casesShown ? CASES : usersShown ? USERS : kin ? KIN : selectedId ? personPath(selectedId) : TREE,
     (place, onKin, under) => {
       if (!fromServer.current || !model) return;
       setSearching(false);
-      setCasesOpen(place.kind === 'cases');
+      const over = place.kind === 'cases' || place.kind === 'users';
+      setPage(over ? place.kind : null);
       if (!onKin) closeKin();
-      // Під справами – те, що було відкрито до них, а не картка, з якої щойно повернулися.
-      const card = place.kind === 'cases' ? under : place;
+      // Під сторінкою – те, що було відкрито до них, а не картка, з якої щойно повернулися.
+      const card = over ? under : place;
       setSelectedId(card.kind === 'person' && model.indis.some(i => i.id === card.id) ? card.id : null);
     },
   );
@@ -271,7 +277,7 @@ export default function App() {
   /** Сайт відкрито за посиланням: людина стає в центр із відкритою карткою. Після входу – так само. */
   const openPlace = (text: string) => {
     const place = placeAt(location.pathname);
-    setCasesOpen(place.kind === 'cases');
+    setPage(place.kind === 'cases' || place.kind === 'users' ? place.kind : null);
     if (place.kind !== 'person') return;
     // Людини немає або її не видно цьому акаунту – кажемо те саме: сервер таких людей узагалі не надсилає.
     if (!gedcomToModel(text).indis.some(i => i.id === place.id)) return setLinkMissing(true);
@@ -287,7 +293,7 @@ export default function App() {
     setSelectedId(null);
     closeKin();
     setSearching(false);
-    setCasesOpen(false);
+    setPage(null);
     setEditable(false);
     setError('');
     setNotice('');
@@ -427,7 +433,8 @@ export default function App() {
             if (html) printHtml(html);
           } : undefined}
           printName={view?.model ? nameOf(view.model.indis.find(i => i.id === focusId), t.unknownName) : undefined}
-          onCases={model && branches.length ? () => setCasesOpen(true) : undefined}
+          onCases={model && branches.length ? () => setPage('cases') : undefined}
+          onUsers={model && casesRole === 'admin' ? () => setPage('users') : undefined}
           onLogout={auth.kind === 'signedIn' ? () => { void logout(); } : undefined} />}
         <div className="header-actions">
           {model && (
@@ -462,9 +469,10 @@ export default function App() {
           onPick={id => { setSearching(false); closeKin(); setFocusId(id); setSelectedId(id); }} />
       )}
       {view.model && casesShown && (
-        <CasesPage model={view.model} branches={branches} noteNames={noteNames} online={!offline} onClose={() => setCasesOpen(false)}
+        <CasesPage model={view.model} branches={branches} noteNames={noteNames} online={!offline} onClose={() => setPage(null)}
           onPick={id => { closeKin(); setFocusId(id); setSelectedId(id); }} />
       )}
+      {usersShown && <UsersPage onClose={() => setPage(null)} />}
       {error && <p role="alert">{t[error]}</p>}
       {offline && (
         <p role="status" className="notice offline-notice">

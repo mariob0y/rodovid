@@ -6,7 +6,8 @@
  * і пароль у вигляді гешу scrypt (сам пароль ніде не зберігається). Додає й змінює їх
  * `npm run user` (scripts/user.ts).
  * data/sessions.json – хто зараз увійшов: геш токена з cookie, ім'я і строк. Самого токена
- * на диску немає, тож копія файлу не дає увійти. Перезапуск сервера сеанси не скидає.
+ * на диску немає, тож копія файлу не дає увійти. Там же – з якого пристрою й адреси востаннє заходили
+ * (лише останнє, без історії; зникає разом із сеансом). Бачить це тільки адмін: GET /auth/sessions. Перезапуск сервера сеанси не скидає.
  */
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
@@ -109,7 +110,19 @@ export async function writeUsers(file: string, users: User[]) {
 export const SESSION_DAYS = 30
 const SESSION_MS = SESSION_DAYS * 24 * 60 * 60 * 1000
 
-type Session = { name: string; stamp: string; expires: number }
+/** Звідки прийшов запит: адреса, браузер (User-Agent) і часовий пояс, який назвала сторінка. */
+export type Visit = { ip?: string; agent?: string; zone?: string }
+/** seen – коли був останній запит. У сеансів, старших за цей облік, seen і Visit немає до першого запиту. */
+type Session = { name: string; stamp: string; expires: number; seen?: number } & Visit
+/** Сеанс для сторінки адміна: без токена й без його гешу. current – це сеанс самого адміна, що питає. */
+export type SessionInfo = Visit & { created: number; seen?: number; current?: true }
+export type UserSessions = { name: string; role: Role; sessions: SessionInfo[] }
+
+/** Час останнього запиту пишемо на диск не частіше: сайт робить десятки запитів за одне відкриття. */
+const SEEN_SAVE_MS = 60 * 1000
+const MAX_AGENT = 400
+/** Назва часового поясу, як-от Europe/Kyiv. Її каже браузер, тож беремо лише те, що на неї схоже. */
+export const isZone = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z][A-Za-z0-9_+/-]{0,49}$/.test(v)
 
 /** Відбиток пароля: зміна пароля скасовує всі старі входи цієї людини. */
 export const passwordStamp = (user: User) => createHash('sha256').update(user.hash).digest('base64url').slice(0, 16)
@@ -118,6 +131,8 @@ const tokenKey = (token: string) => createHash('sha256').update(token).digest('b
 export class Sessions {
   private map = new Map<string, Session>()
   private saving: Promise<unknown> = Promise.resolve()
+  /** Який seen уже на диску. */
+  private saved = new Map<string, number>()
   private file: string | undefined
   private now: () => number
 
@@ -152,17 +167,52 @@ export class Sessions {
   account(token: string | undefined, users: User[]): Account | null {
     if (!token) return null
     const s = this.map.get(tokenKey(token))
-    if (!s) return null
+    const user = s && this.owner(s, users)
+    return user ? accountOf(user) : null
+  }
+
+  private owner(s: Session, users: User[]): User | undefined {
     const user = findUser(users, s.name)
-    if (s.expires <= this.now() || !user || passwordStamp(user) !== s.stamp) return null
-    return accountOf(user)
+    return user && s.expires > this.now() && passwordStamp(user) === s.stamp ? user : undefined
+  }
+
+  /** Записати, що цим сеансом щойно користувалися. Строку входу не продовжує. */
+  async touch(token: string, visit: Visit) {
+    const key = tokenKey(token)
+    const s = this.map.get(key)
+    if (!s) return
+    const now = this.now()
+    const next = { ...s, seen: now }
+    if (visit.ip) next.ip = visit.ip
+    if (visit.agent) next.agent = visit.agent.slice(0, MAX_AGENT)
+    if (isZone(visit.zone)) next.zone = visit.zone
+    this.map.set(key, next)
+    const moved = next.ip !== s.ip || next.agent !== s.agent || next.zone !== s.zone
+    if (!moved && now - (this.saved.get(key) ?? 0) < SEEN_SAVE_MS) return
+    this.saved.set(key, now)
+    await this.save()
+  }
+
+  /** Усі акаунти з їхніми чинними сеансами: спершу ті, якими користувалися нещодавно. */
+  overview(users: User[], currentToken?: string): UserSessions[] {
+    const current = currentToken && tokenKey(currentToken)
+    const live = [...this.map].flatMap(([key, s]) => {
+      const user = this.owner(s, users)
+      return user ? [{ user, info: {
+        created: s.expires - SESSION_MS, seen: s.seen, ip: s.ip, agent: s.agent, zone: s.zone, ...(key === current && { current: true as const }),
+      } satisfies SessionInfo }] : []
+    })
+    return users.map(user => ({
+      name: user.name, role: user.role,
+      sessions: live.filter(l => l.user === user).map(l => l.info).sort((a, b) => (b.seen ?? b.created) - (a.seen ?? a.created)),
+    }))
   }
 
   private save() {
     const file = this.file
     if (!file) return Promise.resolve()
     const now = this.now()
-    for (const [k, s] of this.map) if (s.expires <= now) this.map.delete(k)
+    for (const [k, s] of this.map) if (s.expires <= now) { this.map.delete(k); this.saved.delete(k) }
     const text = JSON.stringify(Object.fromEntries(this.map))
     const job = this.saving.then(() => writeAtomic(file, text))
     this.saving = job.catch(() => {})

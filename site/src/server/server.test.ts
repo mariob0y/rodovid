@@ -77,6 +77,26 @@ function accessSuite(title: string, start: () => Promise<Running>) {
       expect((await (await login(run.base, 'full', 'full-test-pass')).json()).account).toEqual(await me('full'))
     })
 
+    it('shows accounts and sessions only to the admin, without password hashes and tokens', async () => {
+      expect((await call('GET', '/auth/sessions')).status).toBe(401)
+      for (const who of ['user', 'full'] as const) {
+        for (const path of ['/auth/sessions', '/auth/sessions?x=1']) {
+          const r = await call('GET', path, who)
+          expect(r.status, `${path} (${who})`).toBe(403)
+          expect(await r.json()).not.toHaveProperty('users')
+        }
+      }
+      await call('GET', '/auth/me', 'user', { headers: { 'User-Agent': 'Test phone', 'X-Rodovid-Zone': 'Europe/Kyiv' } })
+      const text = await (await call('GET', '/auth/sessions', 'admin')).text()
+      expect(text).not.toMatch(/scrypt|hash|stamp/)
+      for (const cookie of Object.values(cookies)) expect(text).not.toContain(cookie.split('=')[1])
+      const { users } = JSON.parse(text) as { users: { name: string; sessions: Record<string, unknown>[] }[] }
+      expect(users.map(u => u.name)).toEqual(['admin', 'user', 'full'])
+      expect(users[0].sessions.filter(s => s.current)).toHaveLength(1)
+      expect(users[1].sessions[0]).toMatchObject({ agent: 'Test phone', zone: 'Europe/Kyiv', ip: '127.0.0.1' })
+      expect(Date.now() - (users[1].sessions[0].seen as number)).toBeLessThan(60_000)
+    })
+
     it('shows the family only after signing in', async () => {
       expect((await call('GET', '/family.ged')).status).toBe(401)
       expect((await call('GET', '/family.ged', 'user')).status).toBe(200)

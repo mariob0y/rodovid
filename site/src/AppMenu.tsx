@@ -8,7 +8,7 @@ import { useInstall } from './offline/install';
  * Файли читаються й зберігаються в самому браузері, нікуди не надсилаються.
  * Після входу тут же видно, хто увійшов, і є «Вийти».
  */
-export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onPrint, printName, onCases, onLogout }: {
+export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onPrint, printName, onCases, onUsers, onLogout }: {
   account?: Account;
   /** undefined – завантажувати свій файл не можна (користувач лише переглядає). */
   onOpenFile?: (file: File) => void;
@@ -20,6 +20,8 @@ export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onP
   printName?: string;
   /** «Справи репресованих» – для адміна й акаунта «повний перегляд»; undefined – пункту немає. */
   onCases?: () => void;
+  /** «Користувачі та входи» – лише для адміна. */
+  onUsers?: () => void;
   onLogout?: () => void;
 }) {
   const t = useText();
@@ -93,6 +95,11 @@ export function AppMenu({ account, onOpenFile, onExport, onExportWithPhotos, onP
           {onCases && (
             <button type="button" className="menu-item" onClick={() => { setOpen(false); onCases(); }}>
               <CasesIcon /><span>{t.cases}<small className="menu-hint">{t.casesHint}</small></span>
+            </button>
+          )}
+          {onUsers && (
+            <button type="button" className="menu-item" onClick={() => { setOpen(false); onUsers(); }}>
+              <UsersIcon /><span>{t.users}<small className="menu-hint">{t.usersHint}</small></span>
             </button>
           )}
           {installWay && (
@@ -169,6 +176,15 @@ function CasesIcon() {
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M3.5 7.5v11a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9A1.5 1.5 0 0 0 19 7.5h-7L10 5H5a1.5 1.5 0 0 0-1.5 1.5Z" />
       <path d="M8 12h8M8 15.5h5" />
+    </svg>
+  );
+}
+
+function UsersIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="9" cy="8.5" r="3.5" />
+      <path d="M2.5 19.5a6.5 6.5 0 0 1 13 0M15.5 5.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.3" />
     </svg>
   );
 }

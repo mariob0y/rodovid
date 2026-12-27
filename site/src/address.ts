@@ -1,13 +1,14 @@
 /**
- * Адреси сайту: /person/I7 – картка людини, /cases – «Справи репресованих», / – саме дерево.
+ * Адреси сайту: /person/I7 – картка людини, /cases – «Справи репресованих», /users – «Користувачі та входи», / – саме дерево.
  * В адресі лише номер людини, без імені: посилання лишаються в месенджерах та історії браузера.
  * Чисті функції без DOM; з історією браузера їх з'єднує useAddress.ts.
  */
 
-export type Place = { kind: 'tree' } | { kind: 'person'; id: string } | { kind: 'cases' };
+export type Place = { kind: 'tree' } | { kind: 'person'; id: string } | { kind: 'cases' } | { kind: 'users' };
 
 export const TREE = '/';
 export const CASES = '/cases';
+export const USERS = '/users';
 /** «Ким доводиться»: своєї адреси не має (лишається адреса картки), але «Назад» його закриває. */
 export const KIN = 'kin';
 
@@ -17,6 +18,7 @@ export const personPath = (id: string) => `/person/${encodeURIComponent(id)}`;
 export function placeAt(pathname: string): Place {
   const path = pathname.replace(/\/+$/, '');
   if (path === CASES) return { kind: 'cases' };
+  if (path === USERS) return { kind: 'users' };
   const id = /^\/person\/([^/]+)$/.exec(path)?.[1];
   if (id) {
     try { return { kind: 'person', id: decodeURIComponent(id) }; } catch { /* зіпсована адреса */ }
@@ -42,7 +44,7 @@ const MAX_TRAIL = 100;
 export function stepTo(now: Entry, to: string): Step {
   if (to === now.key) return { kind: 'stay' };
   const { trail } = now;
-  const overlay = now.key === KIN || now.key === CASES;
+  const overlay = now.key === KIN || now.key === CASES || now.key === USERS;
   if (to === TREE || (overlay && trail.at(-1) === to)) {
     const at = trail.lastIndexOf(to);
     return at < 0 ? { kind: 'replace', entry: { key: to, trail } } : { kind: 'back', steps: trail.length - at };

@@ -116,6 +116,59 @@ describe('Sessions', () => {
     await again.load()
     expect(again.account(token, [olia])?.name).toBe('Оля')
   })
+
+  it('lists live sessions of every account with the last visit, and no tokens or hashes', async () => {
+    let now = 1000
+    const s = new Sessions(undefined, () => now)
+    const petro: User = { name: 'Петро', role: 'admin', hash: 'scrypt$p' }
+    const phone = await s.create(olia)
+    now = 2000
+    const laptop = await s.create(olia)
+    now = 5000
+    await s.touch(phone, { ip: '198.51.100.1', agent: 'Phone', zone: 'Europe/Kyiv' })
+    await s.touch('чужий', { ip: '198.51.100.9' })
+    const list = s.overview([olia, petro], laptop)
+    expect(list).toEqual([
+      { name: 'Оля', role: 'user', sessions: [
+        { created: 1000, seen: 5000, ip: '198.51.100.1', agent: 'Phone', zone: 'Europe/Kyiv' },
+        { created: 2000, current: true },
+      ] },
+      { name: 'Петро', role: 'admin', sessions: [] },
+    ])
+    expect(JSON.stringify(list)).not.toMatch(/scrypt|stamp/)
+    // Пароль змінено або строк минув – сеанс уже не чинний.
+    expect(s.overview([{ ...olia, hash: 'scrypt$new' }])[0].sessions).toEqual([])
+    now += 31 * 864e5
+    expect(s.overview([olia])[0].sessions).toEqual([])
+  })
+
+  it('keeps the last visit after a restart, writing at most once a minute, and does not prolong the session', async () => {
+    const file = join(await tempDir(), 'sessions.json')
+    let now = 1e6
+    const s = new Sessions(file, () => now)
+    const token = await s.create(olia)
+    const onDisk = async () => Object.values(JSON.parse(await readFile(file, 'utf8')) as Record<string, { seen: number; expires: number }>)[0]
+    const { expires } = await onDisk()
+    await s.touch(token, { ip: 'a' })
+    now += 30_000
+    await s.touch(token, { ip: 'a' })
+    expect((await onDisk()).seen).toBe(1e6)
+    expect(s.overview([olia])[0].sessions[0].seen).toBe(now)
+    await s.touch(token, { ip: 'b' }) // інша адреса – пишемо одразу
+    expect((await onDisk()).seen).toBe(now)
+    now += 61_000
+    await s.touch(token, { ip: 'b' })
+    expect(await onDisk()).toMatchObject({ seen: now, expires })
+  })
+
+  it('ignores a strange time zone and cuts an endless browser name', async () => {
+    const s = new Sessions()
+    const token = await s.create(olia)
+    await s.touch(token, { zone: '<b>Kyiv</b>', agent: 'x'.repeat(5000) })
+    const [info] = s.overview([olia])[0].sessions
+    expect(info.zone).toBeUndefined()
+    expect(info.agent).toHaveLength(400)
+  })
 })
 
 describe('Throttle', () => {

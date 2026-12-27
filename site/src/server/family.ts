@@ -10,7 +10,7 @@
  * Закриту лінію (privacy.ts) і її фото й документи бачать лише адмін і роль full.
  * Усе це – лише після входу (auth.ts): без входу сервер не віддає ні імені, ні фото,
  * а змінювати родовід може тільки адмін. Вхід: POST /auth/login, вихід: POST /auth/logout,
- * хто увійшов: GET /auth/me. Акаунти – dataDir/users.json (npm run user), сеанси – dataDir/sessions.json.
+ * хто увійшов: GET /auth/me, усі акаунти й чинні сеанси: GET /auth/sessions (лише адмін). Акаунти – dataDir/users.json (npm run user), сеанси – dataDir/sessions.json.
  * Чистий Node без залежностей: робочий сервер запускається просто `node server.ts`.
  */
 import { createReadStream } from 'node:fs'
@@ -166,19 +166,19 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
    * Те, що бачить звичайний користувач: родовід без закритих ліній і файли, на які він посилається.
    * media: null – закритих ліній немає, файли без обмежень. Перечитуємо, лише коли файл змінився.
    */
-  let seen: { key: string; text: Promise<{ ged: string; media: Set<string> | null }> } | undefined
+  let openView: { key: string; text: Promise<{ ged: string; media: Set<string> | null }> } | undefined
   const publicView = async () => {
     const { mtimeMs, size } = await stat(file)
     const key = `${mtimeMs}:${size}`
-    if (seen?.key !== key) {
+    if (openView?.key !== key) {
       const text = readFile(file, 'utf8').then(ged => {
         const open = publicGedcom(ged)
         return open === null ? { ged, media: null } : { ged: open, media: mediaOf(open) }
       })
-      seen = { key, text }
-      text.catch(() => { seen = undefined })
+      openView = { key, text }
+      text.catch(() => { openView = undefined })
     }
-    return seen!.text
+    return openView!.text
   }
   const usersFile = join(dataDir, 'users.json')
   const sessions = new Sessions(join(dataDir, 'sessions.json'))
@@ -201,7 +201,17 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
   }
   const account = async (req: IncomingMessage): Promise<Account | null> => {
     await sessionsLoaded
-    return sessions.account(readCookie(req.headers.cookie), await readUsers(usersFile))
+    const token = readCookie(req.headers.cookie)
+    const who = sessions.account(token, await readUsers(usersFile))
+    if (who) seen(token!, req)
+    return who
+  }
+  /** Облік для сторінки адміна. Не вдалося записати – запит однаково виконуємо. */
+  const seen = (token: string, req: IncomingMessage) => {
+    const zone = req.headers['x-rodovid-zone']
+    sessions.touch(token, {
+      ip: clientAddress(req).replace(/^::ffff:/, ''), agent: req.headers['user-agent'], zone: typeof zone === 'string' ? zone : undefined,
+    }).catch(e => console.error('[rodovid] сеанс не записано:', e))
   }
   /** Хто робить запит; без входу – 401, а зміни – лише для адміна (403). */
   const signedIn = async (req: IncomingMessage, admin = false) => {
@@ -233,7 +243,9 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
     }
     for (const [t, k] of limits) t.reset(k)
     await sessionsLoaded
-    res.setHeader('Set-Cookie', sessionCookie(await sessions.create(user), secure(req)))
+    const token = await sessions.create(user)
+    seen(token, req)
+    res.setHeader('Set-Cookie', sessionCookie(token, secure(req)))
     sendJson(res, 200, { account: accountOf(user) })
   }
   /** Чи запит із нашої сторінки: чужий сайт не може надіслати такий запит без дозволу браузера. */
@@ -251,6 +263,11 @@ export function familyServer({ dataDir, trustProxy = false, clientIpHeader }: Fa
         // 200, а не 401: «не увійшов» – звичайна відповідь, а не помилка в консолі браузера.
         // Чи є акаунти взагалі, сторінка не дізнається: це нікому, крім адміна, знати не треба.
         return sendJson(res, 200, { account: null })
+      }
+      if (path === '/sessions' && req.method === 'GET') {
+        const who = await signedIn(req)
+        if (who.role !== 'admin') throw new HttpError(403, 'Це бачить лише адміністратор.')
+        return sendJson(res, 200, { users: sessions.overview(await readUsers(usersFile), readCookie(req.headers.cookie)) })
       }
       if (path === '/login' && req.method === 'POST') return await login(req, res)
       if (path === '/logout' && req.method === 'POST') {
