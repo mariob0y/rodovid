@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { gedcomToModel } from 'topola/gedcom';
+import { CASES, KIN, personPath, placeAt, TREE } from './address';
 import { AppMenu } from './AppMenu';
 import { caseBranches } from './cases';
 import { CasesPage } from './CasesPage';
@@ -30,6 +31,7 @@ import {
   forgetSavedFamily, keepPhotos, logoutPending, markLogoutPending, offlineSince, onFirstControl, warmFamily,
 } from './offline/register';
 import { useTheme } from './theme';
+import { useAddress } from './useAddress';
 
 type Model = ReturnType<typeof gedcomToModel>;
 
@@ -98,6 +100,9 @@ export default function App() {
   const [error, setError] = useState<'' | 'noPeople' | 'demoFailed' | 'noGedInZip' | 'badFile'>('');
   /** Повідомлення після експорту (скільки фото не знайшлося). */
   const [notice, setNotice] = useState('');
+  /** Людини з посилання немає; зникає, щойно відкрито будь-яку картку. */
+  const [linkMissing, setLinkMissing] = useState(false);
+  if (linkMissing && selectedId) setLinkMissing(false);
   const [theme, toggleTheme] = useTheme();
   /** Родина з data/ через dev-сервер: лише її можна змінювати (фото, дати), і лише адміну. Файл з диска й демо – тільки для перегляду. */
   const [editable, setEditable] = useState(false);
@@ -130,6 +135,23 @@ export default function App() {
   const branches = useMemo(
     () => (casesRole === 'admin' || casesRole === 'full' ? caseBranches(view.extras, closedPeople(source?.text ?? ''), casesRole) : []),
     [casesRole, view, source],
+  );
+  /**
+   * Адреса того, що відкрито (address.ts). Свій файл і демо адрес не мають: в іншої людини такого файлу немає.
+   * Без доступу до справ (branches порожній) адреса /cases просто відкриває дерево.
+   */
+  const casesShown = casesOpen && branches.length > 0;
+  useAddress(
+    !model ? null : !serverFamily ? TREE : casesShown ? CASES : kin ? KIN : selectedId ? personPath(selectedId) : TREE,
+    (place, onKin, under) => {
+      if (!fromServer.current || !model) return;
+      setSearching(false);
+      setCasesOpen(place.kind === 'cases');
+      if (!onKin) closeKin();
+      // Під справами – те, що було відкрито до них, а не картка, з якої щойно повернулися.
+      const card = place.kind === 'cases' ? under : place;
+      setSelectedId(card.kind === 'person' && model.indis.some(i => i.id === card.id) ? card.id : null);
+    },
   );
   /** Репресовані: колючий дріт у куті картки дерева. */
   const repressed = useMemo(
@@ -180,6 +202,7 @@ export default function App() {
     setFromServer(false);
     setError('');
     setNotice('');
+    setLinkMissing(false);
     setPackagedMedia(media ?? null);
     setSource({ text, name, media });
     setModel(m);
@@ -239,10 +262,21 @@ export default function App() {
       .then(({ r, text }) => {
         open(text, 'family.ged', [account.focus, DEFAULT_FOCUS]);
         setFromServer(true);
+        openPlace(text);
         savedFor(r, text);
         setEditable(account.role === 'admin' && !offlineSince(r));
       })
       .catch(status => (status === 401 ? signedOut() : demo()));
+  };
+  /** Сайт відкрито за посиланням: людина стає в центр із відкритою карткою. Після входу – так само. */
+  const openPlace = (text: string) => {
+    const place = placeAt(location.pathname);
+    setCasesOpen(place.kind === 'cases');
+    if (place.kind !== 'person') return;
+    // Людини немає або її не видно цьому акаунту – кажемо те саме: сервер таких людей узагалі не надсилає.
+    if (!gedcomToModel(text).indis.some(i => i.id === place.id)) return setLinkMissing(true);
+    setFocusId(place.id);
+    setSelectedId(place.id);
   };
   /** Вихід (або вхід закінчився): ховаємо все, що бачили, і показуємо сторінку входу. */
   const signedOut = () => {
@@ -253,9 +287,11 @@ export default function App() {
     setSelectedId(null);
     closeKin();
     setSearching(false);
+    setCasesOpen(false);
     setEditable(false);
     setError('');
     setNotice('');
+    setLinkMissing(false);
     setOffline(null);
     setFromServer(false);
     setAuth({ kind: 'signedOut' });
@@ -263,6 +299,8 @@ export default function App() {
   /** «Вийти»: сховати родовід, стерти копію з телефона й вийти на сервері; без мережі – вийти при наступному відкритті. */
   const logout = async () => {
     signedOut();
+    // Хто ввійде наступним, починає з дерева, а не з чужої картки. (Коли вхід просто закінчився, адреса лишається.)
+    history.replaceState(null, '', TREE);
     await forgetSavedFamily();
     markLogoutPending(!(await signOut()));
   };
@@ -423,7 +461,7 @@ export default function App() {
         <SearchDialog model={view.model} extras={view.extras} onClose={() => setSearching(false)}
           onPick={id => { setSearching(false); closeKin(); setFocusId(id); setSelectedId(id); }} />
       )}
-      {view.model && casesOpen && branches.length > 0 && (
+      {view.model && casesShown && (
         <CasesPage model={view.model} branches={branches} noteNames={noteNames} online={!offline} onClose={() => setCasesOpen(false)}
           onPick={id => { closeKin(); setFocusId(id); setSelectedId(id); }} />
       )}
@@ -435,6 +473,7 @@ export default function App() {
         </p>
       )}
       {notice && <p role="status" className="notice">{notice}</p>}
+      {linkMissing && <p role="status" className="notice">{t.linkNotFound}</p>}
       {/* Перевіряємо вхід або вантажимо родовід: замість порожнього фону – кружечок. */}
       {!view.model && !error && auth.kind !== 'signedOut' && <Loading />}
       {view.model && (
@@ -476,6 +515,7 @@ export default function App() {
             <PersonPanel model={view.model} extras={view.extras.get(selectedId)} id={selectedId} centerId={focusId} shown={shown} noteNames={noteNames}
               onSelect={setSelectedId} onFocus={setFocusId} onClose={() => setSelectedId(null)}
               onCompare={id => setKin({ from: id, to: null })}
+              shareUrl={serverFamily ? location.origin + personPath(selectedId) : undefined}
               onSavePhoto={editable ? savePhoto : undefined}
               onSaveDates={editable ? saveDates : undefined}
               onSaveMetric={editable ? saveMetric : undefined}

@@ -16,6 +16,7 @@ import { noteParts, type NoteNames } from './noteRefs';
 import { PhotoEditor } from './PhotoEditor';
 import { PhotoViewer } from './PhotoViewer';
 import { fullName as nameOf, sexClass } from './personText';
+import { ShareButton } from './ShareButton';
 import { describeHidden, hiddenRelatives, relativesOf } from './relatives';
 
 type Model = ReturnType<typeof gedcomToModel>;
@@ -23,7 +24,7 @@ type Person = Model['indis'][number];
 type Event = Person['birth'];
 
 /** Картка людини: збоку на комп'ютері, знизу на телефоні (див. index.css). */
-export function PersonPanel({ model, extras, id, centerId, shown, noteNames, onSelect, onFocus, onCompare, onSavePhoto, onSaveDates, onSaveMetric, documents = 'none', onClose }: {
+export function PersonPanel({ model, extras, id, centerId, shown, noteNames, onSelect, onFocus, onCompare, shareUrl, onSavePhoto, onSaveDates, onSaveMetric, documents = 'none', onClose }: {
   model: Model; extras?: PersonExtras; id: string;
   /** Людина в центрі дерева: під іменем пишемо, ким їй доводиться ця людина. */
   centerId: string;
@@ -34,6 +35,8 @@ export function PersonPanel({ model, extras, id, centerId, shown, noteNames, onS
   onSelect: (id: string) => void; onFocus: (id: string) => void;
   /** Відкрити «Ким доводиться» від цієї людини. */
   onCompare: (id: string) => void;
+  /** Посилання на цю картку; немає – свій файл чи демо, ділитися нічим. */
+  shareUrl?: string;
   /** Зберегти нове фото; немає – родовід лише для перегляду, кнопки фото не показуємо. */
   onSavePhoto?: (id: string, photo: Blob) => Promise<void>;
   /** Зберегти дати народження й смерті; немає – кнопки «Змінити дати» не показуємо. */
@@ -149,6 +152,7 @@ export function PersonPanel({ model, extras, id, centerId, shown, noteNames, onS
         {!isFocus && (
           <button type="button" className="round-button" onClick={() => onFocus(id)}>{t.putInCenter}</button>
         )}
+        {shareUrl && <ShareButton key={id} url={shareUrl} />}
       </div>
       {url && photo?.id === id && photo.mode === 'view' && (
         <PhotoViewer url={url} name={fullName(i)}
