@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { caseBranches, collectCases, filterPeople } from './cases';
-import { readExtras } from './gedcomExtras';
+import { readExtras, readNotes } from './gedcomExtras';
 import { closedPeople } from './privacy';
 
 const person = (id: string, ...cases: string[]) => [`0 @${id}@ INDI`, '1 NAME Хтось /Вигаданий/', '1 FACT Так', '2 TYPE Репресовано', ...cases];
@@ -48,6 +48,28 @@ describe('зведення справ репресованих', () => {
   it('без номера справи – окремо; нерепресовані не входять', () => {
     expect(summary.unknown).toEqual(['I4']);
     expect(summary.people).toEqual(['I1', 'I2', 'I3', 'I4', 'I6']);
+  });
+});
+
+describe('справи, які варто запросити', () => {
+  const text = [
+    ...person('I1', '1 FACT № 7, Вигаданий архів', '2 TYPE Справа для запиту', '2 NOTE Перший аб', '3 CONC зац.', '2 NOTE Другий.', '1 NOTE Про людину.'),
+    '0 @I2@ INDI', '1 NAME Інша /Вигадана/', '1 FACT №7, Вигаданий архів', '2 TYPE Справа для запиту', '2 NOTE Другий.', '0 TRLR',
+  ].join('\n');
+  const extras = readExtras(text);
+
+  it('одна на всіх родичів, з описом, і не рахується серед їхніх справ', () => {
+    const summary = collectCases(extras);
+    expect(summary.requests).toEqual([
+      { number: '№ 7', archive: 'Вигаданий архів', people: ['I1', 'I2'], notes: ['Перший абзац.', 'Другий.'] },
+    ]);
+    expect([...summary.have, ...summary.found, ...summary.missing]).toEqual([]);
+    expect(summary.people).toEqual(['I1']);
+  });
+  it('у картці людини її немає', () => {
+    expect(extras.get('I2')!.facts).toEqual([]);
+    expect(readNotes(text).get('I1')).toEqual(['Про людину.']);
+    expect(readNotes(text).get('I2')).toBeUndefined();
   });
 });
 

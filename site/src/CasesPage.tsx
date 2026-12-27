@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { gedcomToModel } from 'topola/gedcom';
 import {
   CASE_FILTERS, collectCases, ECHELON_FILTERS, filterPeople,
-  type CaseBranch, type CaseFilter, type CaseGroup, type CaseStatus, type CaseSummary, type EchelonFilter, type EchelonGroup,
+  type CaseBranch, type CaseFilter, type CaseGroup, type CaseStatus, type CaseSummary, type EchelonFilter, type EchelonGroup, type RequestGroup,
 } from './cases';
 import { DocumentViewer } from './DocumentViewer';
 import { documentFileName, documentUrl, hostOf, pdfPageOf } from './documents';
@@ -79,11 +79,11 @@ function BranchCases({ model, extras, noteNames, online, onPick }: {
     const byName = (ids: string[]) => [...ids].sort((a, b) => name(a).localeCompare(name(b), 'uk'));
     const sorted = <G extends { people: string[] }>(list: G[]) => list.map(g => ({ ...g, people: byName(g.people) }));
     return {
-      have: sorted(s.have), found: sorted(s.found), missing: sorted(s.missing), unknown: byName(s.unknown),
+      have: sorted(s.have), found: sorted(s.found), missing: sorted(s.missing), requests: sorted(s.requests), unknown: byName(s.unknown),
       echelons: sorted(s.echelons), noEchelon: byName(s.noEchelon), people: byName(s.people),
     };
   }, [extras, people]);
-  const { have, found, missing, unknown, echelons, noEchelon } = summary;
+  const { have, found, missing, requests, unknown, echelons, noEchelon } = summary;
   const totalCases = have.length + found.length + missing.length;
   const shownPeople = filterPeople(summary, byCase, byEchelon);
   const casesOf = (id: string) => [...found, ...missing, ...have].filter(g => g.people.includes(id));
@@ -156,6 +156,16 @@ function BranchCases({ model, extras, noteNames, online, onPick }: {
       <ul className="cases-grid">{list.map(card)}</ul>
     </section>
   );
+  const request = (g: RequestGroup) => (
+    <li key={`${g.number}|${g.archive}`} className="case-card">
+      <div className="case-head">
+        <h4>{g.number}</h4><span className="case-badge case-missing">{t.caseRequest}</span>
+      </div>
+      {g.archive && <p className="case-archive">{g.archive}</p>}
+      {g.notes.map((text, n) => <p key={n} className="case-note">{noteText(text, noteNames)}</p>)}
+      {g.people.map(id => person(id))}
+    </li>
+  );
   const without = (title: string, ids: string[], note?: string) => ids.length > 0 && (
     <section className="cases-group">
       <h3>{title} <span className="cases-count">{ids.length}</span></h3>
@@ -198,9 +208,15 @@ function BranchCases({ model, extras, noteNames, online, onPick }: {
         </div>
         {!online && <p className="panel-empty">{t.documentsOffline}</p>}
         {view === 'cases' ? (
-          (byCase === 'have' && !have.length) || (byCase === 'found' && !found.length) || (byCase === 'missing' && !missing.length) || (byCase === 'unknown' && !unknown.length) || (!totalCases && !unknown.length)
+          (byCase === 'have' && !have.length) || (byCase === 'found' && !found.length) || (byCase === 'missing' && !missing.length) || (byCase === 'unknown' && !unknown.length) || (!totalCases && !unknown.length && !requests.length)
             ? <p className="panel-empty">{t.casesNothing}</p>
             : <>
+              {byCase === 'all' && requests.length > 0 && (
+                <section className="cases-group">
+                  <h3>{t.casesRequests} <span className="cases-count">{requests.length}</span></h3>
+                  <ul className="cases-requests">{requests.map(request)}</ul>
+                </section>
+              )}
               {(byCase === 'all' || byCase === 'found') && group(t.casesFound, found)}
               {(byCase === 'all' || byCase === 'missing') && group(t.casesMissing, missing)}
               {(byCase === 'all' || byCase === 'have') && group(t.casesHave, have)}

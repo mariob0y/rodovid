@@ -18,6 +18,16 @@ export interface CaseGroup {
   status: CaseStatus;
 }
 
+/** Справа, яку варто запросити, і родичі, про яких вона може розповісти. */
+export interface RequestGroup {
+  number: string;
+  /** Де зберігається; порожньо, якщо не вказано. */
+  archive: string;
+  people: string[];
+  /** Опис, абзацами. */
+  notes: string[];
+}
+
 /** Один ешелон і всі родичі, яких ним вивезли. */
 export interface EchelonGroup {
   number: string;
@@ -36,6 +46,8 @@ export interface CaseSummary {
   have: CaseGroup[];
   found: CaseGroup[];
   missing: CaseGroup[];
+  /** Справи, які варто запросити; до решти справ не зараховані. */
+  requests: RequestGroup[];
   /** Репресовані, чия справа невідома. */
   unknown: string[];
   echelons: EchelonGroup[];
@@ -78,6 +90,16 @@ const addDocuments = (to: DocumentInfo[], from: DocumentInfo[]) => {
   for (const d of from) if (!to.some(x => x.file === d.file)) to.push({ file: d.file, title: d.title });
 };
 
+/** «П-100, Вигаданий архів» → ключ (без огляду на регістр, пробіли й дефіси), номер і архів. */
+const parseRef = (ref: string) => {
+  const at = ref.indexOf(',');
+  return {
+    key: ref.toLowerCase().replace(/[\s\-–—]/g, ''),
+    number: (at < 0 ? ref : ref.slice(0, at)).trim(),
+    archive: at < 0 ? '' : ref.slice(at + 1).trim(),
+  };
+};
+
 /**
  * Зведення справ і ешелонів репресованих. Справу впізнаємо за записом «номер, архів» (без огляду на регістр, пробіли
  * й дефіси), тож та сама справа в кількох родичів тут одна. Справа «є», коли хоч в одного з них запис «Архівна справа»
@@ -88,22 +110,25 @@ export function collectCases(extras: Map<string, PersonExtras>): CaseSummary {
   const groups = new Map<string, CaseGroup>();
   const foundKeys = new Set<string>();
   const trains = new Map<string, EchelonGroup>();
+  const requests = new Map<string, RequestGroup>();
   const unknown: string[] = [], noEchelon: string[] = [], people: string[] = [];
   for (const [id, e] of extras) {
+    for (const { ref, notes } of e.requests ?? []) {
+      const { key, ...named } = parseRef(ref);
+      let g = requests.get(key);
+      if (!g) requests.set(key, (g = { ...named, people: [], notes: [] }));
+      if (!g.people.includes(id)) g.people.push(id);
+      for (const n of notes) if (!g.notes.includes(n)) g.notes.push(n);
+    }
     if (!e.repression) continue;
     people.push(id);
     if (!e.repression.cases.length) unknown.push(id);
     if (!e.repression.echelons.length) noEchelon.push(id);
     for (const c of e.repression.cases) {
-      const key = c.ref.toLowerCase().replace(/[\s\-–—]/g, '');
-      const at = c.ref.indexOf(',');
+      const { key, ...named } = parseRef(c.ref);
       let g = groups.get(key);
       if (!g) {
-        g = {
-          number: (at < 0 ? c.ref : c.ref.slice(0, at)).trim(),
-          archive: at < 0 ? '' : c.ref.slice(at + 1).trim(),
-          people: [], documents: [], links: [], status: 'missing',
-        };
+        g = { ...named, people: [], documents: [], links: [], status: 'missing' };
         groups.set(key, g);
       }
       if (!g.people.includes(id)) g.people.push(id);
@@ -130,7 +155,7 @@ export function collectCases(extras: Map<string, PersonExtras>): CaseSummary {
     have: all.filter(g => g.status === 'have'),
     found: all.filter(g => g.status === 'found'),
     missing: all.filter(g => g.status === 'missing'),
-    unknown, echelons, noEchelon, people,
+    requests: [...requests.values()], unknown, echelons, noEchelon, people,
   };
 }
 

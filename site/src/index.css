@@ -387,12 +387,14 @@ h1 { font-size: 22px; margin: 0; }
 .cases-note { margin: -4px 0 10px; color: var(--text-soft); }
 .cases-group h3 { margin: 24px 0 10px; font-size: 19px; }
 .cases-count { color: var(--text-muted); font-weight: 500; }
-.cases-grid, .cases-people { list-style: none; margin: 0; padding: 0; }
+.cases-grid, .cases-people, .cases-requests { list-style: none; margin: 0; padding: 0; }
 .cases-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 12px; align-items: start; }
 .case-card { padding: 12px; border: 1px solid var(--card-stroke); border-radius: 16px; background: var(--card); }
 .case-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
 .case-head h4 { margin: 0; font-size: 20px; font-variant-numeric: tabular-nums; }
 .case-head small { margin-left: 8px; color: var(--text-muted); font-size: 16px; font-weight: 500; }
+.cases-requests { display: grid; gap: 12px; }
+.case-note { max-width: 75ch; margin: 0 4px 8px; }
 .case-archive { margin: 2px 4px 8px; color: var(--text-muted); }
 .case-card .panel-documents { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--card-stroke); }
 .case-links { margin-top: 8px; padding: 4px 4px 0; border-top: 1px solid var(--card-stroke); }

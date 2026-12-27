@@ -49,6 +49,14 @@ export interface CaseFile {
   links: string[];
 }
 
+/** Справа, яку варто запросити в архіві: вона не про саму людину, але може розповісти про неї. */
+export interface CaseRequest {
+  /** Номер і архів так, як записано: «№ 100, Вигаданий архів». */
+  ref: string;
+  /** Що це за справа і навіщо вона, абзацами (`2 NOTE`). */
+  notes: string[];
+}
+
 /** Ешелон, яким вивезли репресовану людину: з ешелонного списку, на який посилається запис «Репресовано». */
 export interface Echelon {
   number: string;
@@ -88,6 +96,11 @@ const ECHELON = /^(?:ешелон\S*(?:\s+список)?|echelon(?:\s+list)?)\s*
  * на сторінці «Справи репресованих» (cases.ts); у картці й друку цього запису немає, бо він не про людину.
  */
 const BRANCH = /^(гілка родоводу|family branch)$/i;
+/**
+ * Справа, яку варто запросити: `1 FACT № 100, Вигаданий архів` → `2 TYPE Справа для запиту`, `2 NOTE` – опис. Записана в родича,
+ * якого може стосуватися, хоч сам він у ній не фігурант. Видно лише на сторінці «Справи репресованих», не в картці й не в друку.
+ */
+const CASE_REQUEST = /^(справа для запиту|file to request)$/i;
 const NO = /^(ні|no|n|false|0)$/i;
 const FACT_TAGS = new Set(['OCCU', 'RESI', 'EDUC', 'RELI', 'TITL', 'NATI', 'PROP', 'FACT', 'EVEN']);
 
@@ -112,6 +125,8 @@ export interface PersonExtras {
   };
   /** Назва гілки родоводу, якщо вона записана в цієї людини. */
   branch?: string;
+  /** Справи, які варто запросити, бо вони можуть розповісти про цю людину. */
+  requests?: CaseRequest[];
   /** Професія, проживання, освіта та інші записи, у порядку файлу (без метричних: вони окремо, у metrics). */
   facts: Fact[];
   /** Записи з метричних книг (metrics.ts), у порядку файлу. */
@@ -280,6 +295,12 @@ export function readExtras(text: string): Map<string, PersonExtras> {
     };
   };
 
+  const requestsOf = (p: Raw): PersonExtras['requests'] => {
+    const list = p.facts.filter(f => CASE_REQUEST.test(f.type ?? '') && f.value)
+      .map(f => ({ ref: f.value, notes: (factNotes.get(f) ?? []).filter(Boolean) }));
+    return list.length ? list : undefined;
+  };
+
   const metrics = readMetrics(text);
   const result = new Map<string, PersonExtras>();
   for (const [id, p] of people) {
@@ -308,7 +329,8 @@ export function readExtras(text: string): Map<string, PersonExtras> {
       died: p.died,
       repression: repressionOf(p),
       branch: p.facts.find(f => BRANCH.test(f.type ?? '') && f.value)?.value,
-      facts: p.facts.filter(f => (f.value || f.place || f.date) && !isMetricType(f.type) && !BRANCH.test(f.type ?? '')),
+      requests: requestsOf(p),
+      facts: p.facts.filter(f => (f.value || f.place || f.date) && !isMetricType(f.type) && !BRANCH.test(f.type ?? '') && !CASE_REQUEST.test(f.type ?? '')),
       metrics: metrics.get(id) ?? [],
     });
   }
@@ -328,9 +350,9 @@ export function readNotes(text: string): Map<string, string[]> {
   let sharedId: string | undefined;
   let parent = ''; // тег рівня 1, під яким ми зараз
   let factType = '';
-  let pending: string[] | undefined; // примітки під FACT: відкидаємо для службових записів (архівна справа, метрика)
+  let pending: string[] | undefined; // примітки під FACT: відкидаємо для службових записів (архівна справа, справа для запиту, метрика)
   const flushFact = () => {
-    if (pending && owner && !CASE_FILE.test(factType) && !isMetricType(factType)) owner.push(...pending);
+    if (pending && owner && !CASE_FILE.test(factType) && !CASE_REQUEST.test(factType) && !isMetricType(factType)) owner.push(...pending);
     pending = undefined;
     factType = '';
   };
