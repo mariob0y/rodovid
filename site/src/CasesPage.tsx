@@ -159,7 +159,7 @@ function BranchCases({ model, extras, noteNames, online, onPick }: {
   const request = (g: RequestGroup) => (
     <li key={`${g.number}|${g.archive}`} className="case-card">
       <div className="case-head">
-        <h4>{g.number}</h4><span className="case-badge case-missing">{t.caseRequest}</span>
+        <h4>{g.number}</h4><span className={`case-badge ${g.sent ? 'case-found' : 'case-missing'}`}>{g.sent ? t.caseRequestSent : t.caseRequest}</span>
       </div>
       {g.archive && <p className="case-archive">{g.archive}</p>}
       {g.notes.map((text, n) => <p key={n} className="case-note">{noteText(text, noteNames)}</p>)}

@@ -26,7 +26,11 @@ export interface RequestGroup {
   people: string[];
   /** Опис, абзацами. */
   notes: string[];
+  /** Запит уже надіслано: абзац опису починається словами «Запит надіслано». */
+  sent: boolean;
 }
+
+const REQUEST_SENT = /^(запит надіслано|request sent)/i;
 
 /** Один ешелон і всі родичі, яких ним вивезли. */
 export interface EchelonGroup {
@@ -116,9 +120,10 @@ export function collectCases(extras: Map<string, PersonExtras>): CaseSummary {
     for (const { ref, notes } of e.requests ?? []) {
       const { key, ...named } = parseRef(ref);
       let g = requests.get(key);
-      if (!g) requests.set(key, (g = { ...named, people: [], notes: [] }));
+      if (!g) requests.set(key, (g = { ...named, people: [], notes: [], sent: false }));
       if (!g.people.includes(id)) g.people.push(id);
       for (const n of notes) if (!g.notes.includes(n)) g.notes.push(n);
+      g.sent ||= notes.some(n => REQUEST_SENT.test(n));
     }
     if (!e.repression) continue;
     people.push(id);

@@ -61,10 +61,14 @@ describe('справи, які варто запросити', () => {
   it('одна на всіх родичів, з описом, і не рахується серед їхніх справ', () => {
     const summary = collectCases(extras);
     expect(summary.requests).toEqual([
-      { number: '№ 7', archive: 'Вигаданий архів', people: ['I1', 'I2'], notes: ['Перший абзац.', 'Другий.'] },
+      { number: '№ 7', archive: 'Вигаданий архів', people: ['I1', 'I2'], notes: ['Перший абзац.', 'Другий.'], sent: false },
     ]);
     expect([...summary.have, ...summary.found, ...summary.missing]).toEqual([]);
     expect(summary.people).toEqual(['I1']);
+  });
+  it('«Запит надіслано…» в описі – запит уже подано', () => {
+    const sent = readExtras(['0 HEAD', '0 @I1@ INDI', '1 NAME Одна /Вигадана/', '1 FACT № 8, Вигаданий архів', '2 TYPE Справа для запиту', '2 NOTE Опис.', '2 NOTE Запит надіслано 01.02.2020.', '0 TRLR'].join('\n'));
+    expect(collectCases(sent).requests.map(r => r.sent)).toEqual([true]);
   });
   it('у картці людини її немає', () => {
     expect(extras.get('I2')!.facts).toEqual([]);
