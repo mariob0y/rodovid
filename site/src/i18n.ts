@@ -62,9 +62,10 @@ const uk = {
   toCenter: 'До центру',
   inCenter: 'У центрі',
   marriageNo: (who: string, n: number, total: number) => `${who}: шлюб ${n} із ${total}`,
+  familyNo: (who: string, n: number, total: number) => `${who}: сім'я ${n} із ${total}`,
   parentsUnknown: 'Батьки невідомі',
-  sharedParent: (sex: string | undefined, who: string) =>
-    `Діти від різних шлюбів, ${sex === 'M' ? 'спільний батько' : sex === 'F' ? 'спільна мати' : 'спільний один із батьків'}${who && `: ${who}`}`,
+  sharedParent: (sex: string | undefined, who: string, married: boolean) =>
+    `${married ? 'Діти від різних шлюбів' : 'Діти з різних сімей'}, ${sex === 'M' ? 'спільний батько' : sex === 'F' ? 'спільна мати' : 'спільний один із батьків'}${who && `: ${who}`}`,
   notShownMore: (count: number, text: string) => `. Не на схемі ще ${count}: ${text}`,
   notShownTitle: (text: string) => `Не на схемі: ${text}. Натисніть, щоб поставити в центр.`,
 
@@ -92,6 +93,7 @@ const uk = {
   father: 'батько',
   mother: 'мати',
   marriageOf: (n: number, total: number) => `Шлюб ${n} із ${total}`,
+  familyOf: (n: number, total: number) => `Сім'я ${n} із ${total}`,
   family: 'Сім\'я',
   spouse: (sex: Sex) => bySex(sex, 'чоловік', 'дружина', 'партнер'),
   marriedOn: (when: string) => `шлюб ${when}`,
@@ -270,9 +272,10 @@ const en: Text = {
   toCenter: 'To centre',
   inCenter: 'Centre',
   marriageNo: (who, n, total) => `${who}: marriage ${n} of ${total}`,
+  familyNo: (who, n, total) => `${who}: family ${n} of ${total}`,
   parentsUnknown: 'Parents unknown',
-  sharedParent: (sex, who) =>
-    `Children of different marriages, same ${sex === 'M' ? 'father' : sex === 'F' ? 'mother' : 'parent'}${who && `: ${who}`}`,
+  sharedParent: (sex, who, married) =>
+    `${married ? 'Children of different marriages' : 'Children of different families'}, same ${sex === 'M' ? 'father' : sex === 'F' ? 'mother' : 'parent'}${who && `: ${who}`}`,
   notShownMore: (count, text) => `. ${count} more not on the tree: ${text}`,
   notShownTitle: text => `Not on the tree: ${text}. Click to put this person in the centre.`,
 
@@ -300,6 +303,7 @@ const en: Text = {
   father: 'father',
   mother: 'mother',
   marriageOf: (n, total) => `Marriage ${n} of ${total}`,
+  familyOf: (n, total) => `Family ${n} of ${total}`,
   family: 'Family',
   spouse: sex => bySex(sex, 'husband', 'wife', 'partner'),
   marriedOn: when => `married ${when}`,

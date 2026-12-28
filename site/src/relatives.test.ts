@@ -14,6 +14,29 @@ describe('relativesOf', () => {
       ['I13', 2, 2, ['I15']],
     ]);
   });
+  it('діти без відомого другого з батьків і без запису про шлюб: сім\'ї, а не шлюби', () => {
+    const ged = (marr: string) => gedcomToModel(`0 HEAD
+0 @I1@ INDI
+1 NAME Мати
+1 FAMS @F1@
+1 FAMS @F2@
+0 @I2@ INDI
+1 NAME Чоловік
+1 FAMS @F2@
+0 @I3@ INDI
+1 NAME Син
+1 FAMC @F1@
+0 @F1@ FAM
+1 WIFE @I1@
+1 CHIL @I3@${marr}
+0 @F2@ FAM
+1 HUSB @I2@
+1 WIFE @I1@
+0 TRLR`);
+    expect(relativesOf(ged(''), 'I1').marriages.map(m => m.married)).toEqual([false, false]);
+    expect(relativesOf(ged('\n1 MARR\n2 DATE 1820'), 'I1').marriages.map(m => m.married)).toEqual([true, true]);
+    expect(relativesOf(demo, 'I11').marriages.every(m => m.married)).toBe(true);
+  });
   it('Юрій (I14) і Дарія (I15) – брат і сестра по батькові', () => {
     const r = relativesOf(demo, 'I14');
     expect(r.father).toBe('I11');

@@ -8,7 +8,7 @@ import { useLang, useText } from './i18n';
 import { keepInView } from './panLimit';
 import { photoUrl } from './photo';
 import { sexClass } from './personText';
-import { describeHidden, hiddenCount, hiddenRelatives } from './relatives';
+import { areMarriages, describeHidden, hiddenCount, hiddenRelatives } from './relatives';
 import { HOP_R, lineHops, roundedPath } from './roundedPath';
 import { layoutChain } from './layout/chainLayout';
 import { layoutFamily, type FamilyData, type KinScope } from './layout/familyLayout';
@@ -82,16 +82,17 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
   // Номер шлюбу для людей, у яких їх кілька. Порядок – як у FAMS; якщо кілька шлюбів
   // в обох партнерів, рахуємо за чоловіком.
   const marriageNo = useMemo(() => {
-    const no = new Map<string, { n: number; total: number; who: string }>();
+    const no = new Map<string, { n: number; total: number; who: string; married: boolean }>();
     for (const f of model.fams) {
       for (const id of [f.husb, f.wife]) {
         const fams = (id && people.get(id)?.fams) || [];
         if (fams.length < 2 || no.has(f.id)) continue;
-        no.set(f.id, { n: fams.indexOf(f.id) + 1, total: fams.length, who: people.get(id!)?.firstName?.split(' ')[0] ?? '' });
+        no.set(f.id, { n: fams.indexOf(f.id) + 1, total: fams.length, who: people.get(id!)?.firstName?.split(' ')[0] ?? '',
+          married: areMarriages(fams.flatMap(x => famById.get(x) ?? [])) });
       }
     }
     return no;
-  }, [model, people]);
+  }, [model, people, famById]);
   const chain = chainOnly && path && path.length > 1 ? path : undefined;
   const layout = useMemo(
     () => chain
@@ -308,7 +309,7 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
               return (
                 <path key={`half:${h.parentId}:${h.famIds.join()}`} className={`half-link ${sexClass(p?.sex)}${lit ? ' link-path' : ''}`}
                   d={`M${X(h.x1)},${y} H${X(h.x2)}`}>
-                  <title>{t.sharedParent(p?.sex, p?.firstName?.split(' ')[0] ?? '')}</title>
+                  <title>{t.sharedParent(p?.sex, p?.firstName?.split(' ')[0] ?? '', areMarriages(h.famIds.flatMap(id => famById.get(id) ?? [])))}</title>
                 </path>
               );
             })}
@@ -321,7 +322,7 @@ export function FamilyTree({ model, focusId, centerId = focusId, selectedId, mar
               const ux = X(u.x), dy = Y(u.y) + UNION_DY;
               return (
                 <g key={`dot:${u.famId}`}>
-                  {no && <title>{t.marriageNo(no.who, no.n, no.total)}</title>}
+                  {no && <title>{(no.married ? t.marriageNo : t.familyNo)(no.who, no.n, no.total)}</title>}
                   {unknown && <title>{t.parentsUnknown}</title>}
                   <circle className="union-dot" cx={ux} cy={dy} r={no ? 9 : 4.5} />
                   {no && <text className="union-no" x={ux} y={dy}>{no.n}</text>}

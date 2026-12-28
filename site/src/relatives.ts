@@ -9,6 +9,8 @@ export interface Marriage {
   partnerId?: string;
   /** Номер шлюбу людини (порядок у FAMS) і скільки їх усього. */
   no: number; total: number;
+  /** Лічити як шлюби; false – як сім'ї, бо не про кожну відомо, що це шлюб. */
+  married: boolean;
   marriage?: Fam['marriage'];
   children: string[];
 }
@@ -19,6 +21,12 @@ export interface Relatives {
   siblings: { id: string; half?: 'father' | 'mother' }[];
 }
 
+/** Партнер невідомий і запису про шлюб немає: чи був шлюб, дані не кажуть. */
+const marriageUnknown = (f: Fam) => !(f.husb && f.wife) && !f.marriage;
+
+/** Чи можна рахувати сім'ї людини як шлюби. Ні, якщо хоч про одну не відомо, чи був шлюб (наприклад, діти поза шлюбом). */
+export const areMarriages = (fams: Fam[]) => !fams.some(marriageUnknown);
+
 /** Найближчі родичі людини з даних, без жодних здогадів. */
 export function relativesOf(model: Model, id: string): Relatives {
   const indi = new Map(model.indis.map(i => [i.id, i]));
@@ -28,8 +36,9 @@ export function relativesOf(model: Model, id: string): Relatives {
   const parents = me?.famc ? fam.get(me.famc) : undefined;
 
   const own = fams(id);
+  const married = areMarriages(own);
   const marriages = own.map((f, i) => ({
-    famId: f.id, partnerId: f.husb === id ? f.wife : f.husb, no: i + 1, total: own.length,
+    famId: f.id, partnerId: f.husb === id ? f.wife : f.husb, no: i + 1, total: own.length, married,
     marriage: f.marriage, children: f.children ?? [],
   }));
 

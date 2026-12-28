@@ -189,7 +189,7 @@ export function PersonPanel({ model, extras, id, centerId, shown, noteNames, onS
       {rel.marriages.map(m => {
         const p = m.partnerId ? people.get(m.partnerId) : undefined;
         const when = m.marriage ? place(m.marriage) : '';
-        const title = m.total > 1 ? t.marriageOf(m.no, m.total) : t.family;
+        const title = m.total > 1 ? (m.married ? t.marriageOf : t.familyOf)(m.no, m.total) : t.family;
         return (
           <Fold key={`${m.famId}:${id}`} title={title}>
             {p
