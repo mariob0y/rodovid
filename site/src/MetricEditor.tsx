@@ -5,7 +5,7 @@ import { MAX_SOURCE_BYTES } from './photoEdit';
 import { photoUrl } from './photo';
 import { loadPicture } from './pictureFile';
 
-const KINDS: [MetricKind, string][] = [['birth', 'Народження (хрещення)'], ['marriage', 'Шлюб'], ['death', 'Смерть'], ['other', 'Інше']];
+const KINDS: [MetricKind, string][] = [['birth', 'Народження (хрещення)'], ['marriage', 'Шлюб'], ['death', 'Смерть'], ['other', 'Інше'], ['keepsake', 'Родинна річ']];
 const EMPTY: MetricRecord = { kind: 'birth', ref: '', url: '', image: '' };
 
 /**
@@ -78,6 +78,7 @@ export function MetricEditor({ name, record, onSave, onClose }: {
     if (!next.url && !next.image && !scan) return setError('Додайте посилання або скріншот запису.');
     void send(next);
   };
+  const thing = form.kind === 'keepsake';
   const picture = scan?.url ?? photoUrl(form.image || undefined);
 
   return (
@@ -91,7 +92,7 @@ export function MetricEditor({ name, record, onSave, onClose }: {
       onDragOver={e => e.preventDefault()}
       // stopPropagation: інакше вікно сайту спробує відкрити файл як родовід.
       onDrop={e => { e.preventDefault(); e.stopPropagation(); void choose(e.dataTransfer.files[0]); }}>
-      <h2 id="metric-editor-title">{record ? 'Змінити метричний запис' : 'Додати метричний запис'}</h2>
+      <h2 id="metric-editor-title">{thing ? 'Родинна річ' : record ? 'Змінити метричний запис' : 'Додати метричний запис'}</h2>
       <p className="photo-editor-name">{name}</p>
       <input ref={input} type="file" accept="image/*,.heic,.heif" hidden
         onChange={e => { void choose(e.target.files?.[0]); e.target.value = ''; }} />
@@ -100,14 +101,14 @@ export function MetricEditor({ name, record, onSave, onClose }: {
       <select id="metric-kind" className="date-input" value={form.kind} onChange={e => set({ kind: e.target.value as MetricKind })}>
         {KINDS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
       </select>
-      <label className="date-label" htmlFor="metric-ref">Архів, справа, аркуш, номер запису</label>
+      <label className="date-label" htmlFor="metric-ref">{thing ? 'Що це за річ' : 'Архів, справа, аркуш, номер запису'}</label>
       <input id="metric-ref" className="date-input" maxLength={MAX_REF} autoComplete="off"
-        placeholder="напр. ЦДІАЛ, ф. 201, оп. 4а, спр. 1, арк. 2" value={form.ref} onChange={e => set({ ref: e.target.value })} />
+        placeholder={thing ? 'напр. Дідів годинник' : 'напр. ЦДІАЛ, ф. 201, оп. 4а, спр. 1, арк. 2'} value={form.ref} onChange={e => set({ ref: e.target.value })} />
       <label className="date-label" htmlFor="metric-url">Посилання на запис</label>
       <input id="metric-url" className="date-input" type="url" inputMode="url" autoComplete="off" placeholder="https://"
         value={form.url} onChange={e => set({ url: e.target.value })} />
 
-      <p className="date-label">Скріншот запису</p>
+      <p className="date-label">{thing ? 'Фото' : 'Скріншот запису'}</p>
       {opening ? (
         <div className="loading loading-now photo-opening" role="status">
           <span className="spinner" aria-hidden="true" />

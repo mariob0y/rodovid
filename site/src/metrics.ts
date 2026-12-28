@@ -14,7 +14,8 @@
 import { mediaPath } from './photo.ts';
 import { PERSON_ID, recordOf } from './photoEdit.ts';
 
-export type MetricKind = 'birth' | 'marriage' | 'death' | 'other';
+/** keepsake – родинна річ (фото й опис): той самий вигляд запису, але окремий розділ картки. */
+export type MetricKind = 'birth' | 'marriage' | 'death' | 'other' | 'keepsake';
 export interface MetricRecord {
   kind: MetricKind;
   /** Архів, фонд, справа, аркуш, номер запису – своїми словами; порожньо, якщо не вказано. */
@@ -31,10 +32,11 @@ export const METRIC_TYPES: Record<MetricKind, string> = {
   marriage: 'Метричний запис про шлюб',
   death: 'Метричний запис про смерть',
   other: 'Метричний запис',
+  keepsake: 'Родинна річ',
 };
-export const isMetricType = (type = '') => /^метричний запис/i.test(type.trim());
+export const isMetricType = (type = '') => /^(метричний запис|родинна річ)/i.test(type.trim());
 const kindOf = (type: string): MetricKind =>
-  /народж|хрещ/i.test(type) ? 'birth' : /шлюб|вінчан/i.test(type) ? 'marriage' : /смерт|похов/i.test(type) ? 'death' : 'other';
+  /^\s*родинна річ/i.test(type) ? 'keepsake' : /народж|хрещ/i.test(type) ? 'birth' : /шлюб|вінчан/i.test(type) ? 'marriage' : /смерт|похов/i.test(type) ? 'death' : 'other';
 
 export const MAX_REF = 200;
 export const MAX_URL = 2000;

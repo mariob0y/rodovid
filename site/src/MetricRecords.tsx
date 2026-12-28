@@ -19,9 +19,10 @@ export function MetricRecords({ records, onEdit }: {
           const image = photoUrl(r.image || undefined);
           return (
             <li key={k} className="metric-card">
-              <p className="metric-kind">{t.metricKinds[r.kind]}</p>
+              {/* У розділі «Родинні речі» назва розділу вже каже, що це. */}
+              {r.kind !== 'keepsake' && <p className="metric-kind">{t.metricKinds[r.kind]}</p>}
               {r.ref && <p className="metric-ref">{r.ref}</p>}
-              {image && <ScanButton url={image} label={t.openMetricScan(t.metricKinds[r.kind])} onOpen={() => setOpen(r)} />}
+              {image && <ScanButton url={image} label={r.kind === 'keepsake' ? t.openKeepsake : t.openMetricScan(t.metricKinds[r.kind])} onOpen={() => setOpen(r)} />}
               {r.url && (
                 // Посилання відкривається лише з натиску людини, у новій вкладці; сайт сам нічого не завантажує.
                 <a className="source-link" href={r.url} target="_blank" rel="noopener noreferrer">

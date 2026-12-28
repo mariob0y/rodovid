@@ -22,6 +22,15 @@ describe('метричні записи', () => {
     const before = readExtras(demo).get('I1')!, after = readExtras(ged).get('I1')!;
     expect(after).toEqual({ ...before, metrics: [birth] });
   });
+  it('родинна річ – окремий вид із власною назвою у файлі, у примітки й факти картки не потрапляє', () => {
+    const thing: MetricRecord = { kind: 'keepsake', ref: 'Вигадана ложка', url: '', image: 'metrics/spoon.jpg' };
+    const ged = add(add(demo, 'I1', birth), 'I1', thing);
+    expect(ged).toContain('2 TYPE Родинна річ');
+    expect(readMetrics(ged).get('I1')).toEqual([birth, thing]);
+    expect(readExtras(ged).get('I1')).toEqual({ ...readExtras(demo).get('I1')!, metrics: [birth, thing] });
+    expect(mediaFiles(ged)).toContain(thing.image);
+    expect(setMetric(setMetric(ged, 'I1', thing, null) as string, 'I1', birth, null)).toBe(demo);
+  });
   it('скріншот не стає аватаркою, але йде в архів .zip і на телефон', () => {
     const ged = add(demo, 'I1', birth);
     const person = (text: string) => gedcomToModel(text).indis.find(i => i.id === 'I1');

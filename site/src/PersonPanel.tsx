@@ -101,6 +101,9 @@ export function PersonPanel({ model, extras, id, centerId, shown, noteNames, onS
     if (extras.repression.cases.length) facts.push([t.caseFile, extras.repression.cases.map(c => c.ref).join('; ')]);
   }
   const years = lifespan(i.birth, i.death, lang);
+  // Родинні речі записані так само, як метричні записи, але стоять окремим розділом.
+  const registers = (extras?.metrics ?? []).filter(m => m.kind !== 'keepsake');
+  const keepsakes = (extras?.metrics ?? []).filter(m => m.kind === 'keepsake');
   const sourceOf = (sid: string) => extras?.sources.find(s => s.id === sid);
   /** Натиск на джерело в примітці: є скан PDF – відкрити його, інакше показати джерело в «Джерелах» (там і посилання). */
   const openSource = (sid: string) => {
@@ -212,12 +215,18 @@ export function PersonPanel({ model, extras, id, centerId, shown, noteNames, onS
         </Fold>
       )}
 
-      {(onSaveMetric || !!extras?.metrics.length) && (
+      {(onSaveMetric || registers.length > 0) && (
         <Section title={t.metrics}>
-          <MetricRecords key={id} records={extras?.metrics ?? []} onEdit={onSaveMetric && (record => setMetric({ id, record }))} />
+          <MetricRecords key={id} records={registers} onEdit={onSaveMetric && (record => setMetric({ id, record }))} />
           {onSaveMetric && (
             <button type="button" className="round-button metric-add" onClick={() => setMetric({ id, record: null })}>{t.addMetric}</button>
           )}
+        </Section>
+      )}
+
+      {keepsakes.length > 0 && (
+        <Section title={t.keepsakes}>
+          <MetricRecords key={id} records={keepsakes} onEdit={onSaveMetric && (record => setMetric({ id, record }))} />
         </Section>
       )}
       {onSaveMetric && metric?.id === id && (
